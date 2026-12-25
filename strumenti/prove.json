@@ -1,0 +1,196 @@
+{
+ "fonte": "Elenchi strade: ordinanza n. 242/2025. Verso, partenza e arrivo sono RICOSTRUITI e da confermare.",
+ "prove": [
+  {
+   "id": "i-laghi",
+   "nome": "I Laghi",
+   "km_rif": 3.9,
+   "strade": [
+    "Strada Ca' Barigone",
+    "Strada dei Laghi",
+    "Strada dei Bugari",
+    "Strada di Casampino",
+    "Strada di San Michele"
+   ],
+   "inizio": [
+    12.450899,
+    43.959332
+   ],
+   "fine": [
+    12.460864,
+    43.962102
+   ],
+   "nota": "Tutte le strade nell'ordine dell'ordinanza."
+  },
+  {
+   "id": "chiesanuova",
+   "nome": "Chiesanuova",
+   "km_rif": null,
+   "strade": [
+    "Costa del Santo",
+    "Strada Prima Gualdaria",
+    "Strada del Lavoro",
+    "Ponte dei Mulini",
+    "Strada La Venezia",
+    "Strada dell'Olmeda",
+    [
+     "Via A. Barbieri",
+     "Via Andrea Barbieri"
+    ],
+    "Strada del Pero Rosso",
+    "Via dei Faggi",
+    "Piazza Salvatore Conti"
+   ],
+   "percorso": [
+    "Costa del Santo",
+    "Strada Prima Gualdaria",
+    "Strada del Lavoro",
+    "Ponte dei Mulini",
+    "Strada La Venezia",
+    "Strada dell'Olmeda",
+    "Strada del Pero Rosso",
+    "Via dei Faggi"
+   ],
+   "inizio": [
+    12.432447,
+    43.942686
+   ],
+   "fine": [
+    12.414278,
+    43.901626
+   ],
+   "nota": "Via A. Barbieri è laterale rispetto a Strada dell'Olmeda: includerla richiede oltre 600 m in più fuori elenco. Piazza Salvatore Conti non è in OSM."
+  },
+  {
+   "id": "la-casa",
+   "nome": "La Casa",
+   "km_rif": 9.58,
+   "strade": [
+    "Strada Monte Diodato",
+    "Strada di Canepa",
+    "Strada Prima Gualdaria",
+    "Strada del Lavoro",
+    "Ponte dei Mulini",
+    "Strada La Venezia",
+    "Strada Ca' Balducci",
+    "Strada del Ponte",
+    "Via Ventun Settembre",
+    "Piazza Dodici Ottobre",
+    "Via Pier Fornaccio"
+   ],
+   "percorso": [
+    "Strada Monte Diodato",
+    "Strada di Canepa",
+    "Strada Prima Gualdaria",
+    "Strada del Lavoro",
+    "Ponte dei Mulini",
+    "Strada La Venezia",
+    "Strada Ca' Balducci",
+    "Strada del Ponte",
+    "Via Ventun Settembre",
+    "Via Pier Fornaccio"
+   ],
+   "inizio": [
+    12.432136,
+    43.918649
+   ],
+   "fine": [
+    12.452915,
+    43.908644
+   ],
+   "nota": "L'elenco 2025 completo è più lungo del riferimento 2022. Piazza Dodici Ottobre non è in OSM."
+  },
+  {
+   "id": "piandavello",
+   "nome": "Piandavello",
+   "km_rif": 6.33,
+   "strade": [
+    "Strada del Fosso",
+    "Strada Ca' Tonelli",
+    "Strada Agnellino da Piandavello",
+    "Strada Sesta Gualdaria",
+    "Strada Greppa del Cerreto"
+   ],
+   "inizio": [
+    12.503678,
+    43.943689
+   ],
+   "fine": [
+    12.470619,
+    43.935201
+   ],
+   "nota": "Il collegamento sterrato tra Ca' Tonelli e Agnellino è in OSM (track e service senza nome)."
+  },
+  {
+   "id": "le-tane",
+   "nome": "Le Tane",
+   "km_rif": 7.36,
+   "strade": [
+    "Strada Ca' Morri",
+    "Strada Fondo Rio",
+    [
+     "Via N. Tommaseo",
+     "Via Nicolò Tommaseo"
+    ],
+    "Via dei Dativi",
+    "Strada di Valgiurata",
+    "Strada di Paderna",
+    "Strada delle Serrate",
+    "Strada Paradiso",
+    [
+     "Via F. Flora",
+     "Via Francesco Flora"
+    ],
+    "Strada di Monte Olivo"
+   ],
+   "inizio": [
+    12.500205,
+    43.967382
+   ],
+   "fine": [
+    12.482113,
+    43.950382
+   ],
+   "nota": "Tutte le strade nell'ordine dell'ordinanza."
+  },
+  {
+   "id": "the-legend",
+   "nome": "The Legend",
+   "km_rif": 5.87,
+   "strade": [
+    "Strada La Ciarulla",
+    "Strada dell'Assenzio",
+    "Via dei Cerri",
+    "Via dei Giacinti",
+    "Strada Bulumina",
+    "Strada Borrana",
+    "Strada Acquasalata"
+   ],
+   "percorso": [
+    "Strada La Ciarulla",
+    "Strada dell'Assenzio",
+    "Via dei Cerri",
+    "Via dei Giacinti",
+    "Strada La Ciarulla",
+    "Strada dell'Assenzio",
+    "Via dei Cerri",
+    "Via dei Giacinti",
+    "Strada La Ciarulla",
+    "Strada dell'Assenzio",
+    "Via dei Cerri",
+    "Via dei Giacinti",
+    "Strada La Ciarulla",
+    "Strada Acquasalata"
+   ],
+   "inizio": [
+    12.478378,
+    43.970035
+   ],
+   "fine": [
+    12.465076,
+    43.974143
+   ],
+   "nota": "Ingresso da La Ciarulla, tre giri dell'anello, uscita su Acquasalata. Bulumina e Borrana restano laterali."
+  }
+ ]
+}

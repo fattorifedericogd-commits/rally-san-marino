@@ -1,0 +1,8 @@
+/** Tinte provvisorie della fase 2: autunno al tramonto. Nella fase 3 diventano preimpostazioni complete. */
+export const PALETTE = {
+  cielo: 0xf3a87c, zenit: 0x6f86b5, nebbia: 0xeab091, sole: 0xffcb94, cieloAmb: 0xbcc0d8, terraAmb: 0xb08a62, nebbiaDa: 160, nebbiaA: 5200,
+  uso: [0xa3ab4e, 0xdcb765, 0xb9a354, 0x7f8c42, 0x9c9b4c, 0xb0ab6b, 0x6aa3b8, 0xa9b06a, 0xd0c4a8],
+  chiome: [0xd9772e, 0xc2542b, 0xe0a13a, 0xa8452c, 0x8f9440], cipresso: 0x3f5a3c, cespuglio: 0x9a7a38, vite: 0xc06a34, ulivo: 0x8f9c78, tronco: 0x5b4336,
+  fondi: { asfalto: 0x9c977f, pave: 0xa8978a, ghiaia: 0xd3bd99, sterrato: 0xcfae80 }, banchina: 0xc4ab74,
+  muri: [0xf0dcc0, 0xe8c9a0, 0xeee2d0, 0xe2b48c, 0xd9c3a5], tetto: 0xb5573a, piano: 0xc9b9a6,
+} as const;

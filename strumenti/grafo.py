@@ -1,0 +1,218 @@
+"""Costruisce il grafo stradale: curve regolari, profili altimetrici, larghezze, fondo.
+
+Planimetria e quote si risolvono con due sistemi ai minimi quadrati sull'INTERA rete: i campioni
+agli incroci sono incognite condivise, quindi quote e posizioni coincidono per costruzione.
+"""
+import collections, hashlib, json, math, re
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import spsolve
+from shapely import LineString, points, distance, line_locate_point, line_interpolate_point, get_x, get_y
+from comune import CFG, GREZZI, ORIGINE, USCITA, osm, proietta, quota, progressiva
+
+PASSO = CFG["passo_campioni_m"]; MAXD = CFG["scostamento_max_m"]
+
+def ammessa(t):
+    c = t.get("highway")
+    if c not in CFG["classi"] or t.get("area") == "yes": return False
+    return not (c == "service" and t.get("service") in CFG["service_esclusi"])
+
+def metri(v):
+    m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*(m)?\s*$", v or "")
+    return float(m[1].replace(",", ".")) if m else None
+
+def attributi(t):
+    c = t["highway"]; k = CFG["classi"][c]
+    w = metri(t.get("width")); fondo = None
+    for f, vals in CFG["fondi"].items():
+        if t.get("surface") in vals: fondo = f
+    senso = {"yes": 1, "true": 1, "1": 1, "-1": -1}.get(t.get("oneway"), 0)
+    if t.get("junction") in ("roundabout", "circular") and "oneway" not in t: senso = 1
+    n = lambda v: v not in (None, "no")
+    return dict(classe=c, larghezza=w or k["larghezza"], larghezza_osm=w is not None, banchina=k["banchina"],
+                fondo=fondo or k["fondo"], fondo_osm=fondo is not None, senso=senso,
+                corsie=int(t["lanes"]) if t.get("lanes", "").isdigit() else 0,
+                ponte=n(t.get("bridge")), galleria=n(t.get("tunnel")),
+                livello=int(t["layer"]) if re.fullmatch(r"-?\d+", t.get("layer", "")) else 0)
+
+def spezza(strade):
+    """Divide le way agli incroci. Ritorna archi = (nodo iniziale, finale, coordinate, way)."""
+    uso = collections.Counter()
+    for w in strade:
+        n = w["nodes"]; uso.update(n); uso[n[0]] += 1; uso[n[-1]] += 1
+    archi = []
+    for w in strade:
+        n, xy = w["nodes"], w["xy"]; i = 0
+        for j in range(1, len(n)):
+            if uso[n[j]] > 1 or j == len(n) - 1:
+                if n[i] == n[j] and j - i > 2:      # anello: un nodo intermedio evita l'arco su se stesso
+                    m = (i + j) // 2; pezzi = [(i, m), (m, j)]
+                else: pezzi = [(i, j)]
+                for a, b in pezzi:
+                    p = xy[a:b + 1]
+                    if np.hypot(*np.diff(p, axis=0).T).sum() > .05: archi.append((n[a], n[b], p, w))
+                i = j
+    return archi
+
+def catmull(p):
+    """Catmull-Rom centripeta attraverso i vertici OSM: ricostruisce l'arco fuori dalle corde."""
+    if len(p) < 3: return p
+    q = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]]); out = [p[:1]]
+    for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+        t1 = max(np.hypot(*(b - a)) ** .5, 1e-3); t2 = t1 + max(np.hypot(*(c - b)) ** .5, 1e-3); t3 = t2 + max(np.hypot(*(d - c)) ** .5, 1e-3)
+        t = np.linspace(t1, t2, max(2, int(np.hypot(*(c - b)))) + 1)[1:, None]
+        A1 = (t1 - t) / t1 * a + t / t1 * b; A2 = (t2 - t) / (t2 - t1) * b + (t - t1) / (t2 - t1) * c; A3 = (t3 - t) / (t3 - t2) * c + (t - t2) / (t3 - t2) * d
+        B1 = (t2 - t) / t2 * A1 + t / t2 * A2; B2 = (t3 - t) / (t3 - t1) * A2 + (t - t1) / (t3 - t1) * A3
+        out.append((t2 - t) / (t2 - t1) * B1 + (t - t1) / (t2 - t1) * B2)
+    return np.vstack(out)
+
+def accosta(p, linee, lim):
+    """Riporta i punti entro lim metri dalla propria linea OSM."""
+    P = points(p); q = line_interpolate_point(linee, line_locate_point(linee, P)); d = distance(P, q)
+    q = np.stack([get_x(q), get_y(q)], -1); f = np.minimum(1, lim / np.maximum(d, 1e-9))[:, None]
+    return q + (p - q) * f, d
+
+def terne(archi, idx, pos):
+    """Terne (i, j, k) consecutive, incluse quelle passanti agli incroci tra i due archi più allineati."""
+    T = [np.stack([v[:-2], v[1:-1], v[2:]], 1) for v in idx if len(v) > 2]
+    capi = collections.defaultdict(list)
+    for v in idx:
+        capi[v[0]].append(v[1]); capi[v[-1]].append(v[-2])
+    extra = []
+    for n, vic in capi.items():
+        c = []
+        for a in range(len(vic)):
+            for b in range(a):
+                u, w = pos[vic[a]] - pos[n], pos[vic[b]] - pos[n]
+                c.append((float(u @ w / max(np.hypot(*u) * np.hypot(*w), 1e-9)), a, b))
+        usati = set()
+        for cs, a, b in sorted(c):
+            if cs < -.7 and a not in usati and b not in usati:
+                usati |= {a, b}; extra.append((vic[a], n, vic[b]))
+    return np.vstack(T + [np.array(extra, int).reshape(-1, 3)])
+
+def rigidita(T, s1, s2, n):
+    """Matrice D della derivata seconda (passi disuguali), pesata con la lunghezza locale."""
+    s1, s2 = np.maximum(s1, .5), np.maximum(s2, .5); m = (s1 + s2) / 2; r = np.arange(len(T)); w = np.sqrt(m)
+    v = np.concatenate([w / (s1 * m), -w * (1 / s1 + 1 / s2) / m, w / (s2 * m)])
+    return sp.csr_matrix((v, (np.tile(r, 3), T.T.ravel())), (len(T), n))
+
+def risolvi(D, lam, w, b):
+    A = (lam * (D.T @ D) + sp.diags(w)).tocsc()
+    x = spsolve(A, (w[:, None] * b.reshape(len(w), -1)), permc_spec="MMD_AT_PLUS_A")
+    return np.asarray(x).reshape(b.shape)
+
+def campiona(archi):
+    """Campioni globali: prima gli incroci, poi l'interno di ogni arco."""
+    nodi = {n: i for i, n in enumerate(dict.fromkeys(x for a in archi for x in a[:2]))}
+    pos = np.zeros((len(nodi), 2)); parti = [pos]; idx = []; arco = [np.full(len(nodi), -1)]; k = len(nodi)
+    for i, (a, b, p, _) in enumerate(archi):
+        pos[nodi[a]], pos[nodi[b]] = p[0], p[-1]
+        c = LineString(catmull(p)); n = max(2, round(c.length / PASSO))
+        q = line_interpolate_point(c, np.linspace(0, c.length, n + 1)[1:-1]); parti.append(np.stack([get_x(q), get_y(q)], -1))
+        idx.append(np.concatenate([[nodi[a]], np.arange(k, k + n - 1), [nodi[b]]])); arco.append(np.full(n - 1, i)); k += n - 1
+    return nodi, np.vstack(parti), idx, np.concatenate(arco)
+
+def geometria(archi):
+    nodi, p0, idx, arco = campiona(archi); N = len(nodi)
+    linee = np.array([LineString(a[2]) for a in archi], object)
+    sonda = np.arange(N, len(p0)); L = linee[arco[sonda]]
+    p0[sonda], _ = accosta(p0[sonda], L, 1.0)
+    T = terne(archi, idx, p0); d = lambda a, b: np.hypot(*(p0[a] - p0[b]).T)
+    D = rigidita(T, d(T[:, 0], T[:, 1]), d(T[:, 1], T[:, 2]), len(p0))
+    lam = (CFG["planimetria"]["onda_taglio_m"] / (2 * math.pi)) ** 4 / 1.0
+    w = np.full(len(p0), PASSO); w[:N] *= 4      # gli incroci restano vicini alla posizione OSM
+    for giro in range(8):
+        p = risolvi(D, lam, w, p0)
+        _, s = accosta(p[sonda], L, 9); sn = np.hypot(*(p[:N] - p0[:N]).T); s = np.concatenate([sn, s])
+        fuori = s > MAXD * .85
+        if not fuori.any(): break
+        w[fuori] *= 4
+    p[sonda], _ = accosta(p[sonda], L, MAXD); f = np.minimum(1, MAXD / np.maximum(sn, 1e-9))[:, None]; p[:N] = p0[:N] + (p[:N] - p0[:N]) * f
+    return nodi, p, idx, arco, T
+
+def traverso(p, idx, dem):
+    """|pendenza| del terreno perpendicolare alla strada, su una base di 20 m."""
+    t = np.zeros_like(p)
+    for v in idx:
+        d = np.diff(p[v], axis=0); d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]
+        t[v[1:-1]] = d[:-1] + d[1:]; t[v[0]] = d[0]; t[v[-1]] = d[-1]
+    t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; n = np.stack([-t[:, 1], t[:, 0]], -1)
+    return np.abs(dem(p + 10 * n) - dem(p - 10 * n)) / 20
+
+def altimetria(archi, p, idx, arco, T, dem=quota, **par):
+    """Profilo più probabile su tutta la rete (stima a posteriori, un solo sistema lineare).
+
+    Dati: quota DEM con errore sigma = rumore verticale + errore orizzontale x pendenza trasversale del
+    versante, correlato lungo la strada per `correlazione_errore_m`.
+    Conoscenza a priori: la pendenza stradale è un processo con deviazione `sigma_pendenza` e
+    lunghezza di correlazione `correlazione_pendenza_m`. Parametri unici per tutta la rete.
+    """
+    c = {**CFG["altimetria"], **par}; n = len(p); h = dem(p)
+    s = lambda a, b: np.hypot(*(p[a] - p[b]).T)
+    D = rigidita(T, s(T[:, 0], T[:, 1]), s(T[:, 1], T[:, 2]), n)
+    U = np.concatenate([v[:-1] for v in idx]); V = np.concatenate([v[1:] for v in idx]); ds = np.maximum(s(U, V), .1)
+    r = np.arange(len(U)); q = 1 / np.sqrt(ds)
+    E = sp.csr_matrix((np.concatenate([-q, q]), (np.tile(r, 2), np.concatenate([U, V]))), (len(U), n))
+    L, sp2 = c["correlazione_pendenza_m"], c["sigma_pendenza"] ** 2
+    R = (E.T @ E + L ** 2 * (D.T @ D)) / (2 * sp2 * L)
+    peso = np.bincount(U, ds / 2, n) + np.bincount(V, ds / 2, n); cieco = np.zeros(n, bool)
+    for a, v in zip(archi, idx):
+        if a[3]["att"]["ponte"] or a[3]["att"]["galleria"]: cieco[v] = True
+    # anche i primi metri oltre la spalla leggono la valle (o il colle) e non la strada
+    rampa = np.zeros(n, bool)
+    for v in idx:
+        if not (cieco[v[0]] or cieco[v[-1]]): continue
+        g = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p[v], axis=0).T))])
+        for capo, dist in ((v[0], g), (v[-1], g[-1] - g)):
+            if cieco[capo]: rampa[v] |= dist < c["rampa_ponte_m"]
+    sigma = np.hypot(c["sigma_dem_m"], c["sigma_orizzontale_m"] * traverso(p, idx, dem))
+    w0 = peso / (2 * c["correlazione_errore_m"] * sigma ** 2); w0[rampa] *= .05; w0[cieco] = 1e-9; w = w0
+    for _ in range(4):                               # Huber: i valori anomali oltre k sigma contano meno
+        z = spsolve((R + sp.diags(w)).tocsc(), w * h, permc_spec="MMD_AT_PLUS_A")
+        w = w0 * np.minimum(1, c["huber_sigma"] * sigma / np.maximum(np.abs(z - h), 1e-9))
+    return z, h, cieco
+
+def curvatura(p):
+    a, b, c = p[:-2], p[1:-1], p[2:]
+    u, v, w = b - a, c - b, c - a
+    k = 2 * (u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) / np.maximum(np.hypot(*u.T) * np.hypot(*v.T) * np.hypot(*w.T), 1e-9)
+    return np.concatenate([[k[0]], k, [k[-1]]]) if len(k) else np.zeros(len(p))
+
+def carica():
+    d = osm("strade"); W = []
+    for e in d["elements"]:
+        if e["type"] == "way" and ammessa(e.get("tags", {})):
+            e["xy"] = proietta([q["lon"] for q in e["geometry"]], [q["lat"] for q in e["geometry"]]); e["att"] = attributi(e["tags"]); W.append(e)
+    return d, W
+
+def identificativo(way, a, b):
+    """Id stabile del tratto: dipende solo dagli id OSM di way e incroci, non dall'ordine nel file."""
+    return np.base_repr(int(hashlib.sha1(f"{way}:{a}:{b}".encode()).hexdigest()[:10], 16), 36).lower().zfill(8)
+
+def main():
+    d, W = carica(); archi = spezza(W)
+    nodi, p, idx, arco, T = geometria(archi)
+    z, h, cieco = altimetria(archi, p, idx, arco, T)
+    nomi = {}; ea = []; bin_ = []; q = np.round(np.column_stack([p, z]) * 100).astype(int)
+    for (a, b, _, w), v in zip(archi, idx):
+        nome = w["tags"].get("name"); i = nomi.setdefault(nome, len(nomi)) if nome else -1
+        bin_.append(np.diff(q[v], axis=0)); t = w["att"]
+        ea.append(dict(id=identificativo(w["id"], a, b), da=nodi[a], a=nodi[b], n=len(v) - 1, way=w["id"], nome=i, **{k: (int(x) if isinstance(x, bool) else x) for k, x in t.items()}))
+    assert len({a['id'] for a in ea}) == len(ea), 'id dei tratti non univoci'
+    B = np.vstack(bin_); assert np.abs(B).max() < 32768
+    USCITA.mkdir(parents=True, exist_ok=True); B.astype("<i2").tofile(USCITA / "grafo.bin")
+    (USCITA / "grafo.json").write_text(json.dumps(dict(crs=CFG["crs_locale"], origine=ORIGINE, osm=d.get("data") or d["osm3s"]["timestamp_osm_base"],
+        licenza="© OpenStreetMap contributors, ODbL 1.0 · quote TINITALY 1.1, INGV, CC BY 4.0", nomi=list(nomi), nodi=q[:len(nodi)].tolist(), archi=ea), ensure_ascii=False, separators=(",", ":")))
+    # misure per docs/dati.md
+    lin = np.array([LineString(a[2]) for a in archi], object); s = np.concatenate([distance(points(p[v]), lin[i]) for i, v in enumerate(idx)])
+    inv = np.concatenate([distance(points(a[2]), LineString(p[v])) for a, v in zip(archi, idx)])
+    pend = np.concatenate([np.abs(np.diff(z[v])) / np.maximum(np.hypot(*np.diff(p[v], axis=0).T), .3) for v in idx])
+    km = np.array([progressiva(p[v])[-1] for v in idx]) / 1000; res = (z - h)[~cieco]
+    print(f"way {len(W)}  archi {len(archi)}  incroci {len(nodi)}  campioni {len(p)}  km {km.sum():.0f}")
+    print(f"scostamento da OSM: max {s.max():.2f} m, p99 {np.percentile(s, 99):.2f}; vertici OSM dalla curva: max {inv.max():.2f}, p99 {np.percentile(inv, 99):.2f}")
+    print(f"quota strada - DEM: std {res.std():.2f} m, p99 {np.percentile(np.abs(res), 99):.2f}, max {np.abs(res).max():.1f}")
+    print(f"pendenza: p50 {np.median(pend):.1%} p99 {np.percentile(pend, 99):.1%} max {pend.max():.1%}; oltre 30%: {(pend > .3).sum()} segmenti")
+    for k in ("larghezza_osm", "fondo_osm"): print(k, f"{sum(l for l, a in zip(km, ea) if a[k]) / km.sum():.1%} dei km")
+
+if __name__ == "__main__": main()
