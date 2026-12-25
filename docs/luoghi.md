@@ -3,7 +3,7 @@
 Obiettivo delle fasi 3 e 4: chi vive a San Marino riconosce il posto da una schermata, senza nomi di strade. Si semplificano i dettagli, mai proporzioni, posizioni e profili.
 
 ## Regole
-- Nessun dato, immagine o modello da Google Maps, Earth o Street View.
+- Google Maps, Earth e Street View solo come riferimento visivo, su indicazione di Federico: si guarda e si ricostruisce a mano. Nessuna immagine, quota o modello copiati nel gioco.
 - Se i riferimenti per un luogo non bastano, si chiede una foto a Federico. Non si inventa.
 - Monte Titano: parete, creste e tre torri corrette da ogni lato e visibili da lontano. Dove la griglia a 10 m appiattisce la parete, si modella a mano.
 - Lungo le strade: rotatorie, gallerie, ponti, muri di sostegno, filari e piazzole dove esistono davvero.
@@ -26,6 +26,24 @@ Venti vedute note, confrontate con foto reali dallo stesso punto e corrette. Poi
 | OpenHeritage3D, [The Cesta](https://doi.org/10.26301/2h6g-jz80) | seconda torre | **CC BY-NC-SA 4.0** | da decidere |
 
 **Vincolo di OpenHeritage3D**: un modello derivato da questi rilievi non può avere uso commerciale e va distribuito con la stessa licenza. Se il gioco potrà avere usi commerciali, sponsor compresi, rupe e torri vanno modellate da altre fonti. Per scaricare i dati il sito chiede nome ed email: lo può fare solo Federico. Altri rilievi dello stesso archivio (Guaita, Montale, Palazzo Pubblico, Basilica) hanno la licenza ancora da verificare.
+
+## Monte Titano, stato
+
+Da dove si vede su "I Laghi": tra circa 1000 e 2420 m dalla partenza, 9–10° sopra l'orizzonte. Dalla partenza è coperto dal rilievo.
+
+| Elemento | Da dato | Stimato o interpretato |
+|---|---|---|
+| Profilo del monte | TINITALY 1.1, griglia 10 m | parete resa più ripida entro 42 m dalla linea di rupe principale di OSM |
+| Rupe | tracciato OSM `natural=cliff` | disegno di fratture, macchie di vegetazione, colore |
+| Bosco | aree OSM e versanti ripidi non costruiti | posizione, specie e colore dei singoli alberi |
+| Mura | tracciato OSM `barrier=city_wall` | altezza 5,2 m, merli |
+| Guaita | pianta OSM di torre e corpi | altezza (circa 24 m), campanile, tetti |
+| Cesta | pianta OSM del corpo | posizione della torre nel corpo, altezze, torretta |
+| Montale | posizione OSM, altezza [17,68 m](https://en.wikipedia.org/wiki/Montale_(San_Marino)) | pianta pentagonale |
+
+Riferimenti guardati, nessuna immagine copiata: [Tellerrandstories](https://en.tellerrandstories.de/san-marino-hiking/), [SiViaggia](https://siviaggia.it/posti-incredibili/seconda-torre-san-marino/588751/), [Maristos Tourist](https://www.maristostourist.com/europe/san-marino/borgo-maggiore/), miniature delle schede di Google Maps.
+
+**Street View**: le panoramiche stradali non si sono caricate e Google ha poi chiesto una verifica anti-robot, che non è stata aggirata. I luoghi lungo "I Laghi" non sono quindi ancora confrontati con foto: servono scatti di Federico.
 
 ## Schede dei castelli
 

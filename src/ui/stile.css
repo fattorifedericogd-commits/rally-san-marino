@@ -14,10 +14,13 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .avanzamento { position: absolute; left: 40px; bottom: 42px; width: min(300px, 32vw); height: 3px; background: #fff8ee55; }
 .avanzamento i { display: block; height: 100%; background: #fff8ee; transform-origin: left; transform: scaleX(0); }
 .grande { inset: 24% 0 auto; text-align: center; font-size: 96px; font-weight: 500; }
-.avviso { inset: 18% 0 auto; text-align: center; font-size: 20px; opacity: 0; transition: opacity .25s; }
+.avviso { inset: 22% 0 auto; text-align: center; font-size: 20px; opacity: 0; transition: opacity .25s; }
 .avviso.su { opacity: 1; }
+.curva { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; padding: 8px 14px 6px; border-radius: 14px; background: #4a262247; color: #fff8ee; opacity: 0; transition: opacity .25s; text-shadow: none; }
+.curva.su { opacity: .82; } .curva[data-grado='1'] { color: #ffcf6e; } .curva[data-grado='2'] { color: #ff8f6e; } .curva[data-grado='2'].su { opacity: 1; }
+.curva span { font-size: 16px; min-height: 1.3em; color: #fff8ee; } .curva svg { display: block; } .curva svg + span + svg { position: absolute; left: calc(100% + 10px); top: 24px; color: #fff8ee; opacity: .75; }
 .misure { top: 30px; right: 40px; font: 13px/1.5 ui-monospace, monospace; text-align: right; }
-.menu { position: fixed; inset: 0; padding: clamp(22px, 5vh, 80px) clamp(28px, 7vw, 110px); overflow: auto; display: flex; flex-direction: column; align-items: flex-start; background: linear-gradient(90deg, #54302aee 0, #54302ab8 42%, #54302a00 78%); }
+.menu { position: fixed; inset: 0; padding: clamp(22px, 5vh, 80px) clamp(28px, 7vw, 110px); overflow: auto; display: flex; flex-direction: column; align-items: flex-start; background: linear-gradient(90deg, #54302aee 0, #54302ac0 34%, #54302a00 62%); }
 .menu h1 { font-size: clamp(40px, 6vw, 76px); font-weight: 500; letter-spacing: -.02em; line-height: 1; }
 .tappa { font-size: 20px; margin-top: 12px; }
 .auto { display: grid; gap: 2px; margin: 22px 0 8px; width: min(430px, 100%); }
@@ -28,6 +31,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .via { font: inherit; font-size: 20px; cursor: pointer; border: 0; border-radius: 4px; padding: 13px 34px; margin-top: 22px; background: #fff8ee; color: #54302a; }
 .via:hover { background: #ffe3c2; } :focus-visible { outline: 2px solid #ffd08a; outline-offset: 3px; }
 .azioni { display: flex; gap: 12px; flex-wrap: wrap; } .azioni .via + .via { background: #fff8ee2e; color: inherit; }
+.opzioni { display: grid; grid-template-columns: auto auto; gap: 8px 22px; align-items: center; margin-top: 26px; font-size: 15px; }
+.gruppo { display: flex; gap: 2px; } .valore { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 4px; } .valore:hover { background: #fff8ee18; } .valore[aria-checked=true] { background: #fff8ee2e; } .valore:focus-visible { outline: 2px solid #ffd08a; }
 .nota { font-size: 15px; color: #f3d9c6; margin-top: 8px; }
 .comandi { display: grid; grid-template-columns: auto auto; gap: 4px 20px; margin-top: 26px; font-size: 14px; } .comandi dt { color: #f3d9c6; }
 .crediti { font-size: 13px; margin-top: auto; padding-top: 28px; color: #f3d9c6; max-width: 60ch; }

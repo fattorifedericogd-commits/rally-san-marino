@@ -4,9 +4,10 @@ import { Auto, DT } from '../src/nucleo/auto';
 import { AUTO } from '../src/nucleo/configAuto';
 import { Gara, PENALITA_RIENTRO } from '../src/nucleo/gara';
 import { Ostacoli } from '../src/nucleo/ostacoli';
-import { UsoSuolo, alberi, casa, ostacoliAlberi, ostacoliCasa } from '../src/nucleo/paesaggio';
+import { allestisci, ostacoliAllestimento } from '../src/nucleo/allestimento';
+import { Paesaggio, UsoSuolo } from '../src/nucleo/paesaggio';
 import { Pilota } from '../src/nucleo/pilota';
-import { Suolo, type Punto } from '../src/nucleo/suolo';
+import { nuovoPunto, Suolo, type Punto } from '../src/nucleo/suolo';
 import { Percorso, passiTappa } from '../src/nucleo/tappa';
 import { dati as leggi } from './aiuto';
 
@@ -16,9 +17,11 @@ const L = 96;
 export function prepara(id: string): { percorso: Percorso; suolo: Suolo; ostacoli: Ostacoli; invasioni: number } {
   const t = dati.tappe.find((q) => q.id === id)!, percorso = new Percorso(dati.grafo, passiTappa(dati.grafo, t)), suolo = new Suolo(dati.terreno, dati.grafo, percorso), ostacoli = new Ostacoli(), uso = new UsoSuolo(dati), vicini = new Set<string>();
   for (let s = 0; s < percorso.lunghezza; s += 10) { const p = percorso.punto(s); for (const a of [-25, 0, 25]) for (const b of [-25, 0, 25]) vicini.add(`${Math.floor((p.x + a) / L)},${Math.floor((p.z + b) / L)}`); }
-  for (const k of vicini) { const [c, r] = k.split(',').map(Number) as [number, number]; ostacoliAlberi(alberi(c * L, r * L, L, uso, suolo), ostacoli); }
-  const p: Punto = { h: 0, superficie: 'erba', bordo: 0, carreggiata: 0 }; let invasioni = 0;
-  for (const e of dati.edifici) { const a = e[2] as number[]; if (![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => vicini.has(`${Math.floor(a[0]! / 10 / L) + i},${Math.floor(-a[1]! / 10 / L) + j}`)))) continue; const c = casa(e, suolo); ostacoliCasa(c, ostacoli); const q = c.pianta; let dentro = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) { const n = Math.ceil(Math.hypot(q[i]! - q[j]!, q[i + 1]! - q[j + 1]!) / 0.5); for (let k = 0; k <= n; k++) { const x = q[j]! + ((q[i]! - q[j]!) * k) / n, z = q[j + 1]! + ((q[i + 1]! - q[j + 1]!) * k) / n, bordo = suolo.punto(x, z, p).bordo; if (bordo < 0 && Math.abs(percorso.proietta(x, z, percorso.lunghezza / 2, percorso.lunghezza).lato) < 12) dentro = true; } } if (dentro) invasioni++; }
+  const p: Punto = nuovoPunto(), paesaggio = new Paesaggio(dati, uso, suolo, L); let invasioni = 0; ostacoliAllestimento(allestisci(percorso, suolo, dati.grafo), percorso, ostacoli);
+  for (const k of vicini) {
+    const [c, r] = k.split(',').map(Number) as [number, number], g = paesaggio.contenuto(c, r); let e = g.next(); while (!e.done) e = g.next(); const cont = e.value; Paesaggio.ostacoli(cont, ostacoli);
+    for (const { pianta: q } of cont.case) { let dentro = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) { const n = Math.ceil(Math.hypot(q[i]! - q[j]!, q[i + 1]! - q[j + 1]!) / 0.5); for (let h = 0; h <= n; h++) if (suolo.punto(q[j]! + ((q[i]! - q[j]!) * h) / n, q[j + 1]! + ((q[i + 1]! - q[j + 1]!) * h) / n, p).prova < 0) dentro = true; } if (dentro) invasioni++; }
+  }
   return { percorso, suolo, ostacoli, invasioni };
 }
 describe('gara completa con ostacoli', () => {

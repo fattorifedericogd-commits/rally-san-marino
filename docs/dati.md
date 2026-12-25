@@ -98,14 +98,23 @@ Nomi non trovati in OSM: Piazza Salvatore Conti, Piazza Dodici Ottobre. Abbrevia
 - **Raccordi verticali**: dove la prova svolta a un incrocio, la pendenza cambia in modo graduale. Gradino massimo misurato su "I Laghi": 3,2 cm ogni 25 cm.
 - **Larghezze**: su "I Laghi" sono tutte stimate dalla classe della strada (4,5–5,8 m). OSM non le riporta.
 - **Fondo**: asfalto dichiarato in OSM su gran parte di "I Laghi"; dedotto dalla classe su Strada dei Laghi, Strada dei Bugari e sull'inizio di Strada Ca' Barigone.
-- **Scarpate**: il terreno si raccorda alla strada in 5–28 m. I muri di sostegno non ci sono ancora.
+- **Scarpate**: il terreno si raccorda alla strada in 5–28 m.
 - **Edifici sulla strada**: alcune piante OSM toccano la carreggiata stimata (cinque entro 3,5 m dall'asse su "I Laghi"). Il muro arretra fino a 40 cm oltre il bordo: è la larghezza stimata, non l'edificio, il dato più debole.
 - **Altezze degli edifici**: se OSM non le riporta, sono stimate dalla superficie (2,8–8 m).
 - **Vegetazione**: boschi, vigne e campi stanno dove li mette OSM. La posizione dei singoli alberi e la direzione dei filari sono generate, non rilevate.
 - **Ponti e gallerie**: la quota è interpolata, ma non hanno ancora un modello proprio.
 
+## Scelte e stime della fase 3
+
+- **Strisce bianche ai bordi**: scelta grafica per rendere netto il margine, non rilievo della segnaletica reale.
+- **Allestimento della prova**: balle, nastri, cartelli, archi e pubblico sono di gioco, collocati fuori dalla carreggiata.
+- **Vegetazione**: specie e colori autunnali sono interpretati, OSM non li riporta.
+- **Facciate**: finestre, colori e tetti sono generati; pianta e posizione sono di OSM.
+- **Muri lungo la strada**: tracciato OSM, altezza stimata se manca.
+- **Monte Titano**: cosa è dato e cosa è stima in `docs/luoghi.md`.
+
 ## Da risolvere
 
-- Muri, ponti, gallerie, rotatorie e piazzole visibili (fasi 3 e 4).
+- Ponti, gallerie, rotatorie e piazzole visibili (fase 4).
 - Quote oltre l'area attuale per calanchi, costa di Rimini e mare (fase 4).
 - Tratto finale delle salite verso Città, vedi sopra.

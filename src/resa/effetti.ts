@@ -13,7 +13,7 @@ export class Effetti {
     const p = new THREE.Points(this.g, this.mat); p.frustumCulled = false; p.renderOrder = 3;
     const ix = new Uint32Array(SEGNI * 6); for (let i = 0; i < SEGNI; i++) ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
     this.sg.setIndex(new THREE.BufferAttribute(ix, 1)); this.sg.setAttribute('position', new THREE.BufferAttribute(this.sp, 3)); this.sg.setAttribute('alfa', new THREE.BufferAttribute(this.sa, 1));
-    const m = new THREE.Mesh(this.sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, vertexShader: 'attribute float alfa; varying float vA; void main(){ vA=alfa; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float vA; void main(){ gl_FragColor=vec4(.16,.13,.15,vA); }' })); m.frustumCulled = false; m.renderOrder = 1; this.radice.add(m, p);
+    const m = new THREE.Mesh(this.sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -200, side: THREE.DoubleSide, vertexShader: 'attribute float alfa; varying float vA; void main(){ vA=alfa; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float vA; void main(){ gl_FragColor=vec4(.16,.13,.15,vA); }' })); m.frustumCulled = false; m.renderOrder = 1; this.radice.add(m, p);
   }
   azzera(): void { this.vita.fill(0); this.dim.fill(0); this.sa.fill(0); this.sp.fill(0); this.s = 0; this.ultimi = [null, null, null, null]; this.sg.getAttribute('position').needsUpdate = true; this.sg.getAttribute('alfa').needsUpdate = true; }
   aggiorna(a: Auto, dt: number, altezza: number, fov: number): void {
@@ -28,7 +28,7 @@ export class Effetti {
       if (u) { if (Math.hypot(q[0]! - u[0]!, q[2]! - u[2]!) < 0.25) return; const k = this.s = (this.s + 1) % SEGNI, pa = u[6]!; this.sp.set([...u.slice(0, 6), ...q], k * 12); this.sa.set([pa, pa, al, al], k * 4); q.push(al); this.sg.getAttribute('position').needsUpdate = true; this.sg.getAttribute('alfa').needsUpdate = true; } else q.push(0);
       this.ultimi[i] = q;
     });
-    for (let k = 0; k < N; k++) { if (this.vita[k]! <= 0) { this.dim[k * 2] = 0; continue; } this.vita[k]! -= dt * 0.65; const v = Math.max(0, this.vita[k]!); for (let j = 0; j < 3; j++) { this.pos[k * 3 + j]! += this.vel[k * 3 + j]! * dt; this.vel[k * 3 + j]! *= Math.exp(-1.6 * dt); } this.dim[k * 2] = 0.7 + (1 - v) * 3.4; this.dim[k * 2 + 1] = Math.min(1, v * 1.4) * 0.42; }
+    for (let k = 0; k < N; k++) { if (this.vita[k]! <= 0) { this.dim[k * 2] = 0; continue; } this.vita[k]! -= dt * 0.65; const v = Math.max(0, this.vita[k]!); for (let j = 0; j < 3; j++) { this.pos[k * 3 + j]! += this.vel[k * 3 + j]! * dt; this.vel[k * 3 + j]! *= Math.exp(-1.6 * dt); } this.dim[k * 2] = 0.45 + (1 - v) * 1.7; this.dim[k * 2 + 1] = Math.min(1, v * 1.4) * 0.5; }
     for (const n of ['position', 'color', 'dim']) this.g.getAttribute(n).needsUpdate = true;
   }
 }
