@@ -9,7 +9,7 @@ const P = (): Punto => (nuovoPunto());
 
 describe('tappe', () => {
   it('le prove ufficiali sono valide e misurano quanto calcolato dagli strumenti', async () => {
-    const d = await dati(), km = [3.87, 7.61, 13.03, 6.34, 7.46, 5.37];
+    const d = await dati(), km = [3.86, 7.61, 13.0, 6.33, 7.46, 5.37];
     d.tappe.forEach((t, i) => { expect(validaTappa(d.grafo, t)).toEqual([]); expect(Math.abs(new Percorso(d.grafo, passiTappa(d.grafo, t)).lunghezza / 1000 - km[i]!)).toBeLessThan(0.02); });
   });
   it('spiega perché una tappa non è valida', async () => {

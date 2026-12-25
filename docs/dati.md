@@ -9,6 +9,8 @@ Aggiornato alla fase 1. I numeri vengono dagli script in `strumenti/`, eseguiti 
 | Strade, edifici, suolo, confine | OpenStreetMap, Overpass API | ODbL, attribuzione obbligatoria | `overpass-api.de` interrompe la connessione da questo ambiente: usati server Overpass alternativi, con gli stessi dati OSM |
 | Quote | TINITALY 1.1, INGV, tessera `w48575_s10`, 10 m | CC BY 4.0 | **scelta** |
 | Quote, confronto | Terrain Tiles AWS (Terrarium, zoom 14) | varie, vedi AWS | scartata |
+| Larghezza e asse delle strade, segnaletica, colore dei tetti, posizione degli edifici, piazzali, arbusti | Ortofoto AGEA 2023 e 2020, 20 cm, servizio WMS della Regione Emilia-Romagna | **condizioni d'uso da verificare**: non ho trovato una licenza aperta esplicita | usate solo per misurare: nessuna immagine è nel gioco né nel deposito |
+| Alberi | CHMv2, altezza delle chiome a 1 m, Meta e World Resources Institute | CC BY 4.0 | in uso |
 | Salite di riferimento | climbfinder.com | solo confronto, nessun tracciato ridistribuito | valori, punti di inizio e fine |
 
 ## Perché TINITALY
@@ -21,14 +23,40 @@ Aggiornato alla fase 1. I numeri vengono dagli script in `strumenti/`, eseguiti 
 
 - Proiezione UTM 33N, origine locale al centro dell'area, unità metri. Il nord della griglia è ruotato di circa 1,8° rispetto al nord geografico.
 - Curve Catmull-Rom sui vertici OSM, regolarizzate su tutta la rete e campionate ogni 3 m circa.
-- Scostamento della curva dal tracciato OSM: massimo 1,27 m. Nel verso opposto, i vertici OSM distano dalla curva al massimo 1,82 m (99° percentile 0,70 m): il limite di 1,5 m è superato solo su spigoli vivi, dove OSM disegna un angolo che nessuna strada può avere.
+- L'asse segue l'asfalto misurato nelle ortofoto, OSM è la guida. Scostamento da OSM: 99° percentile 2,12 m, massimo 5,85 m.
 - Esclusi vialetti privati e corsie dei parcheggi (`service_esclusi` in `config.json`).
 
 ### Dati mancanti in OSM, colmati con stime dichiarate
 
-- **Larghezza**: presente solo sullo 0,6% dei km in San Marino. Il resto usa i valori per classe di `config.json`. Ogni arco riporta `larghezza_osm` (0/1).
+- **Larghezza**: OSM la riporta sullo 0,6% dei km. Ora è misurata, vedi sotto. Dove gli alberi coprono la strada vale la mediana delle strade misurate della stessa classe; per gli accessi privati nascosti 3,2 m, stima. Ogni arco riporta `misurata` e `larghezza_osm` (0/1).
+
+### Larghezze misurate
+
+- **Metodo** (`misura_strade.py`): ogni 2 m una sezione di ±16 m sull'ortofoto 2023; il colore dell'asfalto è imparato dai dati; si cerca la coppia di bordi più coerente lungo tutta la strada. La larghezza è quella dell'asfalto, eventuali marciapiedi dello stesso colore possono allargarla nei centri abitati.
+- **Copertura**: 68% dei 389 km entro il confine, sterrate escluse.
+- **Controprova** (`verifica_larghezze.py`): stesse strade rimisurate sul volo 2020. Su 59 km confrontabili lo scarto mediano è 0,37 m, l'88% sta entro 1 m, nessun errore sistematico.
+- **Mediane**: principali 10,4 m, secondarie 9,8, terziarie 9,0, residenziali 6,6, locali 6,0.
+
+| Prova | Larghezza mediana | Tratto misurato | Con mezzeria reale |
+|---|---|---|---|
+| I Laghi | 5,8 m | 78% | 0% |
+| Chiesanuova | 7,1 m | 94% | 56% |
+| La Casa | 6,6 m | 96% | 66% |
+| Piandavello | 5,8 m | 83% | 4% |
+| Le Tane | 6,1 m | 91% | 31% |
+| The Legend | 6,4 m | 82% | 7% |
+
+- **Segnaletica**: mezzeria e strisce di bordo compaiono solo dove si leggono nell'ortofoto. Il tratteggio (3 m ogni 7,5) è una convenzione.
 - **Fondo**: presente sul 63,6% dei km in San Marino, altrimenti dedotto dalla classe. Ogni arco riporta `fondo_osm` (0/1).
-- **Altezza degli edifici**: manca per 13.195 edifici su 13.678. In `edifici.json` vale 0 = sconosciuta: andrà stimata nella fase 3/4.
+- **Altezza degli edifici**: manca per 13.195 edifici su 13.678. In `edifici.json` vale 0 = sconosciuta ed è stimata dalla superficie. Provata la misura dalle ombre: su 474 edifici con i piani noti la correlazione è 0,2, quindi scartata.
+
+### Edifici, alberi, piazzali
+
+- **Posizione degli edifici** (`allinea_edifici.py`): molte sagome OSM sono spostate rispetto ai tetti. 4.602 edifici corretti, spostamento mediano 3,2 m. Verifica visiva a campione su 11 edifici: un errore, poi escluso con il controllo delle sovrapposizioni. Le ortofoto inclinano i tetti alti di 1–2 m: sotto 1,5 m non si corregge.
+- **Colore dei tetti** (`edifici_foto.py`): misurato su 9.334 edifici, avvicinato alla tavolozza del gioco. Forma delle falde generata.
+- **Alberi** (`vegetazione.py`): 527 mila dalla mappa delle chiome, posizione e altezza. Nei boschi fitti le cime non si distinguono e il riempimento è a passo di 7 m.
+- **Piante basse**: 344 mila riconosciute dal colore nell'ortofoto, solo vicino alle strade. L'altezza (3–5 m) è stimata.
+- **Piazzali** (`piazzali.py`): 162 ettari riconosciuti dal colore, celle da 6 m. Asfalto, ghiaia e cemento non sono distinti.
 
 ## Profilo altimetrico
 
@@ -95,21 +123,19 @@ Nomi non trovati in OSM: Piazza Salvatore Conti, Piazza Dodici Ottobre. Abbrevia
 ## Scelte e stime della fase 2
 
 - **Svolte agli incroci**: gli angoli OSM (raggio 3–5 m) sono raccordati. Sulla prova la strada si allarga fino a 2,4 m per lato nelle svolte strette: è una stima, OSM non riporta l'ampiezza degli incroci.
-- **Raccordi verticali**: dove la prova svolta a un incrocio, la pendenza cambia in modo graduale. Gradino massimo misurato su "I Laghi": 3,2 cm ogni 25 cm.
-- **Larghezze**: su "I Laghi" sono tutte stimate dalla classe della strada (4,5–5,8 m). OSM non le riporta.
+- **Raccordi verticali**: dove la prova svolta a un incrocio, la pendenza cambia in modo graduale. Gradino massimo misurato su "I Laghi": 3,0 cm ogni 25 cm. Nelle svolte la traiettoria taglia la bocca dell'incrocio, fino a 2,6 m dall'asse.
 - **Fondo**: asfalto dichiarato in OSM su gran parte di "I Laghi"; dedotto dalla classe su Strada dei Laghi, Strada dei Bugari e sull'inizio di Strada Ca' Barigone.
 - **Scarpate**: il terreno si raccorda alla strada in 5–28 m.
-- **Edifici sulla strada**: alcune piante OSM toccano la carreggiata stimata (cinque entro 3,5 m dall'asse su "I Laghi"). Il muro arretra fino a 40 cm oltre il bordo: è la larghezza stimata, non l'edificio, il dato più debole.
+- **Edifici sulla strada**: alcune piante OSM toccano la carreggiata stimata (cinque entro 3,5 m dall'asse su "I Laghi"). Il muro arretra fino a 40 cm oltre il bordo. Dopo l'allineamento nessun edificio invade le sei prove.
 - **Altezze degli edifici**: se OSM non le riporta, sono stimate dalla superficie (2,8–8 m).
-- **Vegetazione**: boschi, vigne e campi stanno dove li mette OSM. La posizione dei singoli alberi e la direzione dei filari sono generate, non rilevate.
+- **Vegetazione**: boschi, vigne e campi stanno dove li mette OSM. La direzione dei filari è generata. Gli alberi ora sono rilevati, vedi sopra.
 - **Ponti e gallerie**: la quota è interpolata, ma non hanno ancora un modello proprio.
 
 ## Scelte e stime della fase 3
 
-- **Strisce bianche ai bordi**: scelta grafica per rendere netto il margine, non rilievo della segnaletica reale.
 - **Allestimento della prova**: balle, nastri, cartelli, archi e pubblico sono di gioco, collocati fuori dalla carreggiata.
 - **Vegetazione**: specie e colori autunnali sono interpretati, OSM non li riporta.
-- **Facciate**: finestre, colori e tetti sono generati; pianta e posizione sono di OSM.
+- **Facciate**: finestre e colori dei muri sono generati.
 - **Muri lungo la strada**: tracciato OSM, altezza stimata se manca.
 - **Monte Titano**: cosa è dato e cosa è stima in `docs/luoghi.md`.
 

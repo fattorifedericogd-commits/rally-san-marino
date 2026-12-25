@@ -10,7 +10,7 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - Titoli in italiano con la maiuscola solo sulla prima parola.
 
 ## Stato
-- Fase 1 (dati): approvata. Fase 2 (guida su "I Laghi"): approvata. Fase 3 (stile su "I Laghi"): consegnata, in attesa del giudizio di Federico; fotogrammi al secondo da misurare sul suo computer. Fase 4 (mappa completa): da iniziare solo dopo il via libera.
+- Fase 1 (dati): approvata. Fase 2 (guida su "I Laghi"): approvata. Fase 3 (stile su "I Laghi"): pubblicata; guidabilità approvata; giro di correzioni su larghezze reali, fedeltà dei luoghi e fluidità consegnato, in attesa del suo giudizio. Fotogrammi al secondo da misurare sul suo computer. Uno contro uno online: dopo l'approvazione di questo giro, serve un servizio esterno per collegare i giocatori. Fase 4 (mappa completa): da iniziare solo dopo il via libera.
 
 ## Decisioni
 - **Dispositivi**: solo computer, tastiera e gamepad. Su telefono un avviso.
@@ -23,7 +23,9 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Una sola superficie**: `Suolo.punto()` serve sia la fisica sia la grafica, così ciò che si vede è ciò che si tocca.
 - **Sterzo da tastiera**: tasti trasformati in valori graduali (`COMANDI`), stessa fisica del gamepad.
 - **Opzioni** (menu e pausa, salvate nel browser): sensibilità di guida, livello grafico, indicatore delle curve.
-- **Livelli grafici**: `GRAFICA` in `main.ts`. La risoluzione scende da sola se il gioco rallenta, poi scende il livello.
+- **Uso non commerciale** (per ora): ammesse le fonti con licenza NC, vedi `docs/luoghi.md`.
+- **Larghezze, segnaletica, edifici, alberi e piazzali** si misurano su ortofoto e mappa delle chiome. Le ortofoto non entrano mai nel gioco né nel deposito.
+- **Livelli grafici**: `GRAFICA` in `main.ts`. In gara cambia solo la risoluzione, a piccoli passi. Il livello cambia da solo solo in modalità automatica e solo fuori gara.
 - **Balle di paglia**: cedono e volano via, non fermano l'auto. Muri, alberi ed edifici sì.
 - **Strumenti dati in Python**: rasterio, pyproj, shapely e scipy non hanno equivalenti maturi in TypeScript. Il gioco resta in TypeScript strict, Vite, Three.js.
 
@@ -41,25 +43,35 @@ npm run dev
 npm test                       # fisica, dati, gare complete su tutte le prove
 npm run build && npm run schermate -- schermate 1 6,1505   # cartella, vista, metri (GRAFICA=basso|medio|alto, SCALA=2)
 node strumenti/dettagli.mjs schermate menu,auto,titano,monte   # vedute ravvicinate
+node strumenti/peso.mjs i-laghi 1505                           # triangoli e chiamate per livello
+node strumenti/dallalto.mjs schermate i-laghi 620,2250         # veduta dall'alto, da confrontare con l'ortofoto
 node strumenti/scatti.mjs medio                                # lavoro per fotogramma e dati nuovi al cambio di camera
 
 pip install -r strumenti/requirements.txt
 cd strumenti
 python3 scarica.py             # dati-grezzi/ (non versionati)
-python3 grafo.py               # grafo stradale
+python3 misura_strade.py       # ortofoto -> misure.json (100 s); con 2020 e verifica_larghezze.py la controprova
+python3 grafo.py               # grafo stradale e larghezze
 python3 prove.py               # prove speciali
+python3 allinea_edifici.py     # ortofoto -> spostamenti.json
 python3 territorio.py          # terreno, edifici, suolo
+python3 edifici_foto.py        # colore dei tetti
+python3 piazzali.py            # aree pavimentate
+python3 vegetazione.py         # alberi e arbusti
 python3 verifica_pendenze.py   # esce con 1 se una salita non rientra (oggi: 3 su 4)
 python3 confronta_quote.py     # TINITALY contro Terrarium
 python3 mappe.py               # docs/mappe/*.png
 python3 -m pytest -q
 ```
-Ogni nuova esecuzione di `grafo.py` rinumera gli archi: rieseguire sempre `prove.py`.
+Ogni nuova esecuzione di `grafo.py` rinumera gli archi: rieseguire sempre `prove.py`. Dopo `territorio.py` rieseguire i tre script che seguono.
 
 ## Formato dei dati (`public/dati/`)
 - Coordinate locali: x est, y nord, z quota, metri, EPSG:32633 meno `origine`.
 - `grafo.json`: `nodi` [x,y,z] in cm; `archi` con da, a, n (numero di segmenti), nome (indice in `nomi`, -1 se assente), classe, larghezza, banchina, fondo, senso, ponte, galleria, livello.
 - `grafo.bin`: int16 dx,dy,dz in cm rispetto al campione precedente, archi in sequenza a partire dal nodo `da`.
-- `prove.json`: per ogni prova `archi` = [indice, verso ±1].
+- `larghezze.bin`: uint8 in decimetri, n+1 campioni per arco, nell'ordine degli archi. Negli archi: `misurata`, `mezzeria` (0 assente, 1 tratteggiata, 2 continua), `strisce`.
+- `alberi.bin`: 5 byte per pianta, uint16 x e y in quarti di metro da x0, y0 del terreno, uint8 specie × 64 + altezza.
+- `tetti.bin`: r, g, b per edificio nell'ordine di `edifici.json`. `piazzali.bin`: lunghezze alternate vuoto/pieno sulle celle da 6 m di `UsoSuolo`.
+- `prove.json`: per ogni prova `percorso` = [id, verso ±1].
 - `terreno.bin`: uint16 in decimetri, griglia 10 m, righe da sud a nord; dimensioni in `territorio.json`.
 - `territorio.json`: confine, suolo, linee, punti, in decimetri. `edifici.json`: [altezza dm (0 = sconosciuta), tipo, anello esterno, anelli interni…].

@@ -1,6 +1,6 @@
 /** Sfondo: rilievo di tutta la mappa, Monte Titano a 10 m con la rupe e le tre torri, abitati lontani. */
 import * as THREE from 'three';
-import type { Dati } from '../nucleo/dati';
+import { TETTI, type Dati } from '../nucleo/dati';
 import { altezzaStimata, type Casa, type UsoSuolo } from '../nucleo/paesaggio';
 import type { Percorso } from '../nucleo/tappa';
 import { edifici } from './case';
@@ -31,7 +31,7 @@ export function sfondo(d: Dati, percorso: Percorso, foro: THREE.IUniform, uso: U
     const a = e[2] as number[], x = a[0]! / 10, z = -a[1]! / 10, tit = x > TITANO.x0 && x < TITANO.x1 && z > TITANO.z0 - 900 && z < TITANO.z1; if (!tit && !punti.some(([u, v]) => Math.abs(u - x) < 2200 && Math.abs(v - z) < 2200)) continue;
     let area = 0; const p: number[] = []; for (let i = 0; i < a.length - 2; i += 2) { p.push(a[i]! / 10, -a[i + 1]! / 10); area += (a[i]! * a[i + 3]! - a[i + 2]! * a[i + 1]!) / 200; } if (Math.abs(area) < 30 || Math.hypot(x + 868, z - 498) < 24 || Math.hypot(x + 716, z - 797) < 20 || Math.hypot(x + 638, z - 1093) < 10) continue; // le tre rocche sono modellate a parte
     if (area > 0) { const q: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) q.push(p[i]!, p[i + 1]!); p.splice(0, p.length, ...q); }
-    let b = Infinity, u = -Infinity; for (let i = 0; i < p.length; i += 2) { const h = T.quota(p[i]!, p[i + 1]!); b = Math.min(b, h); u = Math.max(u, h); } const k = `${Math.floor(x / 700)},${Math.floor(z / 700)}`; if (!celle.has(k)) { celle.set(k, []); centri.set(k, []); } celle.get(k)!.push({ base: b - 1, alto: u - b + 1 + (e[0] ? e[0] / 10 : altezzaStimata(Math.abs(area))), tipo: e[1], stimata: !e[0], pianta: p }); centri.get(k)!.push(x, z);
+    let b = Infinity, u = -Infinity; for (let i = 0; i < p.length; i += 2) { const h = T.quota(p[i]!, p[i + 1]!); b = Math.min(b, h); u = Math.max(u, h); } const k = `${Math.floor(x / 700)},${Math.floor(z / 700)}`; if (!celle.has(k)) { celle.set(k, []); centri.set(k, []); } celle.get(k)!.push({ base: b - 1, alto: u - b + 1 + (e[0] ? e[0] / 10 : altezzaStimata(Math.abs(area))), tipo: e[1], stimata: !e[0], tetto: TETTI.get(e), pianta: p }); centri.get(k)!.push(x, z);
   }
   const mc = innesta(matCase(), { vComune: 'attribute vec2 centro; uniform vec3 uForo;', vInizio: 'if (max(abs(centro.x - uForo.x), abs(centro.y - uForo.y)) < uForo.z) transformed = vec3(0., -1e4, 0.);' }, { uForo: foro });
   for (const [k, c] of celle) { const cen = centri.get(k)!, pos: number[] = [], pezzi = c.map((q) => edifici([q], mc, true)!); const g = new THREE.BufferGeometry(); let tot = 0; for (const m of pezzi) tot += m.geometry.getAttribute('position').count; for (const [n, dim] of [['position', 3], ['normal', 3], ['color', 3], ['muro', 4], ['stile', 3]] as const) { const v = new Float32Array(tot * dim); let i = 0; for (const m of pezzi) { const a = m.geometry.getAttribute(n).array as Float32Array; v.set(a, i); i += a.length; } g.setAttribute(n, new THREE.BufferAttribute(v, dim)); }

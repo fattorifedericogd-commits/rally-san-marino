@@ -4,13 +4,15 @@ Planimetria e quote si risolvono con due sistemi ai minimi quadrati sull'INTERA 
 agli incroci sono incognite condivise, quindi quote e posizioni coincidono per costruzione.
 """
 import collections, hashlib, json, math, re
+from pathlib import Path
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import spsolve
 from shapely import LineString, points, distance, line_locate_point, line_interpolate_point, get_x, get_y
 from comune import CFG, GREZZI, ORIGINE, USCITA, osm, proietta, quota, progressiva
 
-PASSO = CFG["passo_campioni_m"]; MAXD = CFG["scostamento_max_m"]
+_f = Path(__file__).parent / "misure.json"; MISURE = json.loads(_f.read_text()) if _f.exists() else None
+PASSO = CFG["passo_campioni_m"]; MAXD = CFG["scostamento_max_m"]; SEGNO = 6.0
 
 def ammessa(t):
     c = t.get("highway")
@@ -113,7 +115,7 @@ def campiona(archi):
         idx.append(np.concatenate([[nodi[a]], np.arange(k, k + n - 1), [nodi[b]]])); arco.append(np.full(n - 1, i)); k += n - 1
     return nodi, np.vstack(parti), idx, np.concatenate(arco)
 
-def geometria(archi):
+def geometria(archi, misure=True):
     nodi, p0, idx, arco = campiona(archi); N = len(nodi)
     linee = np.array([LineString(a[2]) for a in archi], object)
     sonda = np.arange(N, len(p0)); L = linee[arco[sonda]]
@@ -129,7 +131,33 @@ def geometria(archi):
         if not fuori.any(): break
         w[fuori] *= 4
     p[sonda], _ = accosta(p[sonda], L, MAXD); f = np.minimum(1, MAXD / np.maximum(sn, 1e-9))[:, None]; p[:N] = p0[:N] + (p[:N] - p0[:N]) * f
-    return nodi, p, idx, arco, T
+    return nodi, (allinea(archi, p, idx, T) if misure and MISURE else p), idx, arco, T
+
+def allinea(archi, p, idx, T):
+    """Porta l'asse sulla strada misurata nelle ortofoto. Agli incroci lo spostamento è quello che accontenta tutti i rami."""
+    N = np.zeros_like(p); peso = np.full(len(p), .05); A = collections.defaultdict(lambda: [np.eye(2) * .05, np.zeros(2)]); righe = []
+    for (a, b, _, w), v in zip(archi, idx):
+        m = MISURE["archi"].get(identificativo(w["id"], a, b)); q = p[v]; s = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+        t = np.gradient(q, axis=0); t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; n = np.stack([-t[:, 1], t[:, 0]], -1)
+        o = np.interp(s, np.linspace(0, s[-1], len(m["a"])), np.array(m["a"]) / 10) if m and m["q"] > .1 else None
+        righe.append((v, s, n, o))
+        if o is None: continue
+        for e in (0, -1): M = A[v[e]]; M[0] += np.outer(n[e], n[e]); M[1] += n[e] * o[e]
+    d = {k: np.linalg.solve(*M) for k, M in A.items()}; z = p.copy(); zero = np.zeros(2)
+    for k, x in d.items(): z[k] = p[k] + x
+    for v, s, n, o in righe:
+        L = s[-1]; B = min(18, L / 2); h = lambda x: (lambda u: u * u * (3 - 2 * u))(np.clip(1 - x / B, 0, 1))[:, None]; ha, hb = h(s), h(L - s); D = n * o[:, None] if o is not None else np.zeros_like(n)
+        z[v[1:-1]] = (p[v] + D * (1 - np.maximum(ha, hb)) + ha * d.get(v[0], zero) + hb * d.get(v[-1], zero))[1:-1]
+    c = lambda a, b: np.hypot(*(z[a] - z[b]).T); R = rigidita(T, c(T[:, 0], T[:, 1]), c(T[:, 1], T[:, 2]), len(z)); w = np.full(len(z), PASSO)
+    return risolvi(R, (9 / (2 * math.pi)) ** 4, w, z)
+
+def carreggiata(ident, att, n):
+    """Larghezza in decimetri per campione: misura, poi width di OSM, poi tipica della classe misurata, poi configurazione."""
+    m = MISURE["archi"].get(ident) if MISURE else None
+    if m and m["q"] > 0: return np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(m["l"])), m["l"]).round().astype(int), 1
+    if att["classe"] == "service" and not att["larghezza_osm"]: return np.full(n, 32), 0    # accesso privato nascosto dagli alberi: quelli visibili sono i più larghi, la loro mediana non vale qui
+    w = att["larghezza"] if att["larghezza_osm"] else (MISURE or {"classi": {}})["classi"].get(att["classe"], att["larghezza"])
+    return np.full(n, round(w * 10)), 0
 
 def traverso(p, idx, dem):
     """|pendenza| del terreno perpendicolare alla strada, su una base di 20 m."""
@@ -194,14 +222,16 @@ def main():
     d, W = carica(); archi = spezza(W)
     nodi, p, idx, arco, T = geometria(archi)
     z, h, cieco = altimetria(archi, p, idx, arco, T)
-    nomi = {}; ea = []; bin_ = []; q = np.round(np.column_stack([p, z]) * 100).astype(int)
+    nomi = {}; ea = []; bin_ = []; larg = []; q = np.round(np.column_stack([p, z]) * 100).astype(int)
     for (a, b, _, w), v in zip(archi, idx):
         nome = w["tags"].get("name"); i = nomi.setdefault(nome, len(nomi)) if nome else -1
         bin_.append(np.diff(q[v], axis=0)); t = w["att"]
-        ea.append(dict(id=identificativo(w["id"], a, b), da=nodi[a], a=nodi[b], n=len(v) - 1, way=w["id"], nome=i, **{k: (int(x) if isinstance(x, bool) else x) for k, x in t.items()}))
+        ident = identificativo(w["id"], a, b); l, mis = carreggiata(ident, t, len(v)); larg.append(np.clip(l, 22, 160)); f = (MISURE["archi"][ident]["m"] if mis else [0, 0, 0])
+        t = {**t, "larghezza": round(float(np.median(l)) / 10, 1), "misurata": mis, "mezzeria": int(f[0] > SEGNO) + int(f[0] > 20), "strisce": int(max(f[1:]) > 10 and min(f[1:]) > 1)}
+        ea.append(dict(id=ident, da=nodi[a], a=nodi[b], n=len(v) - 1, way=w["id"], nome=i, **{k: (int(x) if isinstance(x, bool) else x) for k, x in t.items()}))
     assert len({a['id'] for a in ea}) == len(ea), 'id dei tratti non univoci'
     B = np.vstack(bin_); assert np.abs(B).max() < 32768
-    USCITA.mkdir(parents=True, exist_ok=True); B.astype("<i2").tofile(USCITA / "grafo.bin")
+    USCITA.mkdir(parents=True, exist_ok=True); B.astype("<i2").tofile(USCITA / "grafo.bin"); np.concatenate(larg).astype("u1").tofile(USCITA / "larghezze.bin")
     (USCITA / "grafo.json").write_text(json.dumps(dict(crs=CFG["crs_locale"], origine=ORIGINE, osm=d.get("data") or d["osm3s"]["timestamp_osm_base"],
         licenza="© OpenStreetMap contributors, ODbL 1.0 · quote TINITALY 1.1, INGV, CC BY 4.0", nomi=list(nomi), nodi=q[:len(nodi)].tolist(), archi=ea), ensure_ascii=False, separators=(",", ":")))
     # misure per docs/dati.md
@@ -213,6 +243,6 @@ def main():
     print(f"scostamento da OSM: max {s.max():.2f} m, p99 {np.percentile(s, 99):.2f}; vertici OSM dalla curva: max {inv.max():.2f}, p99 {np.percentile(inv, 99):.2f}")
     print(f"quota strada - DEM: std {res.std():.2f} m, p99 {np.percentile(np.abs(res), 99):.2f}, max {np.abs(res).max():.1f}")
     print(f"pendenza: p50 {np.median(pend):.1%} p99 {np.percentile(pend, 99):.1%} max {pend.max():.1%}; oltre 30%: {(pend > .3).sum()} segmenti")
-    for k in ("larghezza_osm", "fondo_osm"): print(k, f"{sum(l for l, a in zip(km, ea) if a[k]) / km.sum():.1%} dei km")
+    for k in ("misurata", "mezzeria", "strisce", "larghezza_osm", "fondo_osm"): print(k, f"{sum(l for l, a in zip(km, ea) if a[k]) / km.sum():.1%} dei km")
 
 if __name__ == "__main__": main()

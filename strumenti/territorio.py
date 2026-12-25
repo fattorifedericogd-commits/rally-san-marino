@@ -2,8 +2,9 @@
 import json, re
 import numpy as np
 from shapely import LineString, Polygon, box
+from shapely.affinity import translate
 from shapely.ops import polygonize, unary_union
-from comune import CFG, USCITA, osm, proietta, quota
+from comune import CFG, RADICE, USCITA, osm, proietta, quota
 
 Q = lambda p: np.round(np.asarray(p)[:, :2] * 10).astype(int).ravel().tolist()      # decimetri
 xy = lambda e: proietta([q["lon"] for q in e["geometry"]], [q["lat"] for q in e["geometry"]])
@@ -25,17 +26,23 @@ def cornice():
     x0, x1 = max(c[0, 0], c[3, 0]), min(c[1, 0], c[2, 0]); y0, y1 = max(c[0, 1], c[1, 1]), min(c[2, 1], c[3, 1])
     return [int(np.ceil(x0 / 10) * 10), int(np.ceil(y0 / 10) * 10), int(x1 // 10 * 10), int(y1 // 10 * 10)]
 
+def edifici():
+    """(identificativo, poligono, altezza o None, tipo) come in OSM, dentro la cornice."""
+    num = lambda v: float(m[0]) if (m := re.match(r"\d+(\.\d+)?", v or "")) else None; x0, y0, x1, y1 = cornice(); R = box(x0, y0, x1, y1)
+    for e in osm("edifici")["elements"]:
+        t = e["tags"]
+        if t.get("building") in ("no", "ruins"): continue
+        h = num(t.get("height")) or (3.1 * num(t["building:levels"]) if num(t.get("building:levels")) else None)
+        for n, p in enumerate(poligoni(e)):
+            if R.contains(p.centroid): yield f"{e['type'][0]}{e['id']}/{n}", p.simplify(.3), h, t["building"]
+
 def main():
     x0, y0, x1, y1 = cornice(); X, Y = np.meshgrid(np.arange(x0, x1 + 1, 10), np.arange(y0, y1 + 1, 10)); Z = quota(np.stack([X, Y], -1))
     np.round(Z * 10).astype("<u2").tofile(USCITA / "terreno.bin"); R = box(x0, y0, x1, y1)
-    num = lambda v: float(m[0]) if (m := re.match(r"\d+(\.\d+)?", v or "")) else None
-    ed = []; stimati = 0
-    for e in osm("edifici")["elements"]:
-        t = e["tags"]
-        if t.get("building") in ("no", "ruins") : continue
-        h = num(t.get("height")) or (3.1 * num(t["building:levels"]) if num(t.get("building:levels")) else None)
-        for p in poligoni(e):
-            if R.contains(p.centroid): p = p.simplify(.3); stimati += h is None; ed.append([round((h or 0) * 10), t["building"], Q(p.exterior.coords)] + [Q(i.coords) for i in p.interiors])
+    spost = json.loads(f.read_text()) if (f := RADICE / "strumenti/spostamenti.json").exists() else {}; ed = []; stimati = 0       # da allinea_edifici.py
+    for k, p, h, tipo in edifici():
+        if k in spost: p = translate(p, spost[k][0] / 10, spost[k][1] / 10)
+        stimati += h is None; ed.append([round((h or 0) * 10), tipo, Q(p.exterior.coords)] + [Q(i.coords) for i in p.interiors])
     su = []; punti = []; linee = []
     for e in osm("suolo")["elements"]:
         t = e["tags"]; tipo = next((f"{k}={t[k]}" for k in ("natural", "landuse", "leisure", "waterway", "barrier", "historic", "place") if k in t), None)

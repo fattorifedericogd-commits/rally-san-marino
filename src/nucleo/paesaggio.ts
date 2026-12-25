@@ -1,10 +1,10 @@
 /** Uso del suolo, vegetazione, muri ed edifici: dati per grafica e collisioni, generati in modo ripetibile. */
-import type { Dati, Edificio } from './dati';
+import { TETTI, type Dati, type Edificio } from './dati';
 import { casuale } from './mate';
 import type { Ostacoli } from './ostacoli';
 import { nuovoPunto, type Suolo } from './suolo';
 
-export const USO = { prato: 0, coltivo: 1, vigna: 2, bosco: 3, arbusti: 4, abitato: 5, acqua: 6, uliveto: 7, roccia: 8 } as const;
+export const USO = { prato: 0, coltivo: 1, vigna: 2, bosco: 3, arbusti: 4, abitato: 5, acqua: 6, uliveto: 7, roccia: 8, piazzale: 9 } as const;
 const TIPI: Record<string, number> = {
   'landuse=grass': 0, 'leisure=park': 0, 'leisure=garden': 0, 'landuse=meadow': 0, 'natural=grassland': 0,
   'landuse=farmland': 1, 'landuse=vineyard': 2, 'natural=wood': 3, 'landuse=forest': 3, 'natural=scrub': 4, 'natural=heath': 4, 'landuse=residential': 5, 'landuse=industrial': 5, 'landuse=commercial': 5, 'landuse=retail': 5, 'landuse=farmyard': 5,
@@ -26,7 +26,10 @@ export class UsoSuolo {
         xs.sort((p, q) => p - q); for (let i = 0; i + 1 < xs.length; i += 2) for (let c = Math.max(0, Math.round((xs[i]! - l.x0) / C)); c < Math.min(w, Math.round((xs[i + 1]! - l.x0) / C)); c++) { const o = (r * w + c) * 2; m[o] = cat; m[o + 1] = dir; }
       }
     }
+    let i = 0, pieno = false; for (const n of d.piazzali) { if (pieno) for (let k = i; k < i + n; k++) { m[k * 2] = USO.piazzale; m[k * 2 + 1] = 0; } i += n; if (n !== 65535) pieno = !pieno; }
+    if (i !== w * h) throw new Error('piazzali.bin non corrisponde alla mappa del suolo');
   }
+  pavimento = (x: number, z: number): boolean => this.in(x, z) === USO.piazzale;
   private cella(x: number, z: number): number { const c = Math.floor((x - this.x0) / UsoSuolo.CELLA), r = Math.floor((z - this.z0) / UsoSuolo.CELLA); return c < 0 || r < 0 || c >= this.colonne || r >= this.righe ? -1 : (r * this.colonne + c) * 2; }
   in(x: number, z: number): number { const o = this.cella(x, z); return o < 0 ? 0 : this.mappa[o]!; }
   angolo(x: number, z: number): number { const o = this.cella(x, z); return o < 0 ? 0 : (this.mappa[o + 1]! / 255) * Math.PI; }
@@ -34,14 +37,14 @@ export class UsoSuolo {
 
 export interface Albero { x: number; y: number; z: number; alto: number; specie: 'latifoglia' | 'cipresso' | 'cespuglio' | 'vite' | 'ulivo'; tinta: number; giro: number }
 export interface Muro { tipo: 'muro' | 'guardrail' | 'recinto'; alto: number; /** x, y, z alternati */ punti: number[] }
-export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** x, z alternati, senza ripetere il primo */ pianta: number[] }
+export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[] }
 export interface Contenuto { alberi: Albero[]; case: Casa[]; muri: Muro[] }
 const ALTEZZE: Record<string, [Muro['tipo'], number]> = { 'barrier=wall': ['muro', 1.1], 'barrier=retaining_wall': ['muro', 1.6], 'barrier=city_wall': ['muro', 4], 'barrier=guard_rail': ['guardrail', 0.75], 'barrier=fence': ['recinto', 1.1], 'barrier=handrail': ['recinto', 1] };
 
 /** Contenuto di ogni settore: elementi rilevati da OSM più la vegetazione generata dentro i poligoni OSM. */
 export class Paesaggio {
   private readonly case = new Map<string, Edificio[]>(); private readonly punti = new Map<string, [number, number, Albero['specie']][]>(); private readonly linee = new Map<string, [Muro['tipo'], number, number[]][]>();
-  constructor(dati: Dati, readonly uso: UsoSuolo, private readonly suolo: Suolo, readonly lato: number) {
+  constructor(private readonly dati: Dati, readonly uso: UsoSuolo, private readonly suolo: Suolo, readonly lato: number) {
     for (const e of dati.edifici) { const a = e[2] as number[]; this.lista(this.case, a[0]! / 10, -a[1]! / 10).push(e); }
     for (const [t, , x, y] of dati.territorio.punti) if (t === 'natural=tree' || t === 'natural=shrub') this.lista(this.punti, x / 10, -y / 10).push([x / 10, -y / 10, t === 'natural=tree' ? 'latifoglia' : 'cespuglio']);
     for (const [t, , p] of dati.territorio.linee) {
@@ -56,9 +59,12 @@ export class Paesaggio {
   alberi(c: number, r: number): Albero[] {
     const { suolo, uso, lato } = this, x0 = c * lato, z0 = r * lato, rnd = casuale(Math.imul(c * 96, 73856093) ^ Math.imul(r * 96, 19349663)), o: Albero[] = [], p = nuovoPunto(), passo = 8;
     const metti = (x: number, z: number, specie: Albero['specie'], alto: number, spazio: number): void => { if (x < x0 || z < z0 || x >= x0 + lato || z >= z0 + lato) return; suolo.punto(x, z, p); if (p.bordo > spazio) o.push({ x, y: p.h, z, alto, specie, tinta: rnd(), giro: rnd() * 6.28 }); };
+    // dove arriva la mappa delle chiome gli alberi sono quelli rilevati; un tronco che cadrebbe sulla strada si sposta sul ciglio
+    let rilevati = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.dati.alberi.nel(c + i, r + j, () => rilevati++);
+    if (rilevati) this.dati.alberi.nel(c, r, (x, z, alto, s) => { const cesp = s === 2, d = cesp ? 0.9 : 1.6, v = rnd(); const b = suolo.punto(x, z, p).bordo; if (b < d) { if (b < -2.5) return; [x, z] = suolo.fuori(x, z, d + 0.1); } metti(x, z, cesp ? 'cespuglio' : s === 1 ? 'cipresso' : 'latifoglia', cesp ? 1.1 + v * 0.9 : Math.max(3.2, alto + v - 0.5), d - 0.2); });
     for (const [x, z, s] of this.punti.get(`${c},${r}`) ?? []) { const h = rnd(); if (s === 'cespuglio') metti(x, z, s, 1.1 + h * 0.3, 0.5); else metti(x, z, s, 6 + h * 3, 1.4); }
     for (let x = x0; x < x0 + lato; x += passo) for (let z = z0; z < z0 + lato; z += passo) {
-      const u = uso.in(x + 4, z + 4), a = rnd(), jx = x + rnd() * passo, jz = z + rnd() * passo, h = rnd();
+      const u = uso.in(x + 4, z + 4), a = rilevati && uso.in(x + 4, z + 4) !== USO.uliveto ? 1 : rnd(), jx = x + rnd() * passo, jz = z + rnd() * passo, h = rnd();
       if (u === USO.bosco) { if (a < 0.72) metti(jx, jz, 'latifoglia', 6 + h * 5, 2.8); else if (a < 0.9) metti(jx, jz, 'cespuglio', 1.1 + h, 1); }
       else if (u === USO.arbusti) { if (a < 0.45) metti(jx, jz, 'cespuglio', 1.2 + h * 1.4, 1); else if (a < 0.55) metti(jx, jz, 'latifoglia', 4 + h * 3, 2.4); }
       else if (u === USO.uliveto) metti(x + 4, z + 4, 'ulivo', 3 + h * 1.2, 2);
@@ -96,6 +102,6 @@ export function casa(e: Edificio, suolo: Suolo): Casa {
   }
   for (let i = 0, j = pianta.length - 2; i < pianta.length; j = i, i += 2) area += pianta[j]! * pianta[i + 1]! - pianta[i]! * pianta[j + 1]!;
   if (area < 0) { const q: number[] = []; for (let i = pianta.length - 2; i >= 0; i -= 2) q.push(pianta[i]!, pianta[i + 1]!); pianta.splice(0, pianta.length, ...q); }
-  return { base: basso - 0.6, alto: Math.max(alto - basso, 0) + 0.6 + (dm ? dm / 10 : altezzaStimata(Math.abs(area) / 2)), tipo, stimata: !dm, pianta };
+  return { base: basso - 0.6, alto: Math.max(alto - basso, 0) + 0.6 + (dm ? dm / 10 : altezzaStimata(Math.abs(area) / 2)), tipo, stimata: !dm, tetto: TETTI.get(e), pianta };
 }
 export const altezzaStimata = (a: number): number => (a < 35 ? 2.8 : a < 90 ? 5 : a > 900 ? 8 : 6.4);

@@ -31,7 +31,7 @@ export const RUMORE = `float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); 
 float rum(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`;
 /** Colore del suolo in un punto: confini netti tra gli appezzamenti, solchi, filari, macchie d'erba. */
 const SUOLO = `${RUMORE}
-uniform sampler2D uUso; uniform vec4 uUsoR; uniform vec3 uTinte[27]; uniform vec3 uBordo, uPietra;
+uniform sampler2D uUso; uniform vec4 uUsoR; uniform vec3 uTinte[30]; uniform vec3 uBordo, uPietra;
 vec3 suolo(vec2 p) {
   vec2 g = (p - uUsoR.xy) / ${UsoSuolo.CELLA}. - .5 + (vec2(rum(p * .5), rum(p * .5 + 91.)) - .5) * .22, b = floor(g), f = g - b; vec4 w = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y);
   ivec2 lim = ivec2(uUsoR.zw) - 1; vec2 t[4]; for (int i = 0; i < 4; i++) t[i] = floor(texelFetch(uUso, clamp(ivec2(b) + ivec2(i & 1, i >> 1), ivec2(0), lim), 0).rg * 255. + .5);
@@ -40,6 +40,7 @@ vec3 suolo(vec2 p) {
   vec3 k0 = uTinte[c * 3], k1 = uTinte[c * 3 + 1], k2 = uTinte[c * 3 + 2]; float n = rum(p * .045) * .65 + rum(p * .17) * .35, aa = max(passo * .12, .015);
   if (c == 1) { float h = h21(vec2(s.y, 3.)); vec3 k = h < .45 ? k0 : h < .72 ? k1 : k2; float sol = sin(tr * 3.6); k *= 1. + .075 * smoothstep(-.35, .35, sol) * fine - .03; k *= 1. + .1 * (smoothstep(.52, .56, n) - .5); return k; }
   if (c == 2) { float r = abs(fract(tr / 2.8 + .5) - .5) * 2.8; return mix(k2 * .9, mix(k0, k1, step(.5, n)), smoothstep(.45, .5 + aa, r) * fine + (1. - fine) * .7); }
+  if (c == 9) return k0 * (1. + .07 * (smoothstep(.5, .53, rum(p * .12)) - .5)) * (1. - .06 * step(.62, rum(p * .5 + 20.)));
   if (c == 6) return mix(k0, k1, smoothstep(.55, .57, rum(p * .3)));
   float q1 = smoothstep(.54 - aa, .54 + aa, n), q2 = smoothstep(.6 - aa, .6 + aa, rum(p * .062 + 40.)); vec3 k = mix(mix(k0, k1, q1), k2, q2);
   if (c == 3) k = mix(k, vec3(.42, .16, .035), smoothstep(.7, .74, rum(p * 2.3)) * .55 * fine);
@@ -57,14 +58,14 @@ function suoloBase(opz: THREE.MeshLambertMaterialParameters, lontano: boolean, m
     ${lontano ? 'float tr = dot(vMondo.xz, vec2(.47, .88)), cr = rum(vec2(tr * .16, vMondo.y * .022)), fe = rum(vec2(tr * .42 + 9., vMondo.y * .05)), ve = rum(vec2(tr * .03, vMondo.y * .045) + 7.) * .62 + rum(vec2(tr * .11, vMondo.y * .13)) * .38; vec3 ro = uPietra * vec3(1.12, 1.03, .92) * (.8 + .34 * smoothstep(.42, .5, cr)) * (1. - .3 * smoothstep(.3, .24, fe)); ro = mix(ro, uPietra * vec3(1.04, .9, .72), .5 * smoothstep(.6, .66, rum(vec2(tr * .05, vMondo.y * .09)))); ro = mix(ro, vec3(.085, .115, .035) * (.8 + .5 * fe), smoothstep(.555, .585, ve + (rum(vec2(tr * .55, vMondo.y * .5)) - .5) * .13)); diffuseColor.rgb = mix(diffuseColor.rgb, ro, smoothstep(.34, .4, ripido + (rum(vMondo.xz * .05) - .5) * .16));' : `float gh = .38 + (rum(vMondo.xz * 1.7) - .5) * .5, ga = max(fwidth(vBordo), .02); diffuseColor.rgb = mix(uBordo * (.94 + .12 * step(.5, rum(vMondo.xz * 2.3))), diffuseColor.rgb, smoothstep(gh - ga, gh + ga, vBordo));`}`,
   }, uniformi);
 }
-/** Carreggiata: tinta piana, bordo netto, linee bianche solo ai lati della prova asfaltata. `corsia` = distanza dall'asse, `dati` = semilarghezza, linea a sinistra, linea a destra, sterrato. */
+/** Carreggiata: tinta piana, bordo netto, strisce solo dove esistono davvero. `corsia` = distanza dall'asse e progressiva, `dati` = semilarghezza, striscia a sinistra, striscia a destra, 1 sterrato / -1 mezzeria tratteggiata / -2 continua. */
 export const matStrada = (livello: number): THREE.MeshLambertMaterial => innesta(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -livello * 1.5, polygonOffsetUnits: -livello * 60 }), {
-  vComune: 'attribute float corsia; attribute vec4 dati; varying float vCorsia; varying vec4 vDati; varying vec2 vPianta;', vInizio: 'vCorsia = corsia; vDati = dati; vPianta = position.xz;',
-  fComune: `varying float vCorsia; varying vec4 vDati; varying vec2 vPianta;\n${RUMORE}`,
+  vComune: 'attribute vec2 corsia; attribute vec4 dati; varying float vCorsia; varying float vLungo; varying vec4 vDati; varying vec2 vPianta;', vInizio: 'vCorsia = corsia.x; vLungo = corsia.y; vDati = dati; vPianta = position.xz;',
+  fComune: `varying float vCorsia; varying float vLungo; varying vec4 vDati; varying vec2 vPianta;\n${RUMORE}`,
   fTaglio: 'float orlo = vDati.x - abs(vCorsia); if (vDati.w > .5 && orlo < .1 + rum(vPianta * 1.6) * .4) discard;',
   fColore: `float ap = max(fwidth(vCorsia), .01), mac = rum(vPianta * .09) * .7 + rum(vPianta * .4) * .3; diffuseColor.rgb *= 1. + .05 * (smoothstep(.5, .53, mac) - .5);
   if (vDati.w > .5) { float r = abs(abs(vCorsia) - .72); diffuseColor.rgb *= mix(.9, 1.03, smoothstep(.24, .34, r + (rum(vPianta * 1.2) - .5) * .2)); }
-  float lin = smoothstep(.2 - ap, .2 + ap, orlo) * (1. - smoothstep(.34 - ap, .34 + ap, orlo)) * step(.5, vCorsia < 0. ? vDati.y : vDati.z); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${new THREE.Color(PALETTE.linea).toArray().map((v) => v.toFixed(3)).join(',')}), lin * .92);`,
+  float lin = smoothstep(.2 - ap, .2 + ap, orlo) * (1. - smoothstep(.34 - ap, .34 + ap, orlo)) * step(.5, vCorsia < 0. ? vDati.y : vDati.z); if (vDati.w < -.5) { float tg = vDati.w < -1.5 ? 1. : step(mod(vLungo, 7.5), 3.); lin = max(lin, (1. - smoothstep(.07 - ap, .07 + ap, abs(vCorsia))) * tg); } diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${new THREE.Color(PALETTE.linea).toArray().map((v) => v.toFixed(3)).join(',')}), lin * .92);`,
 });
 /** Fogliame: normali sferiche valide da entrambi i lati, lieve movimento del vento. */
 export const matFoglie = (): THREE.MeshLambertMaterial => { const m = retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })); return innesta(m, {

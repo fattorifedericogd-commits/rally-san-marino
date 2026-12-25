@@ -20,7 +20,7 @@ export class Mondo {
   private readonly mat = { terreno: matSuolo({}), margini: matSuolo({ polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -15 }, false, {}, true), laterali: matStrada(1), prova: matStrada(2), foglie: matFoglie(), case: matCase(), muri: retinato(new THREE.MeshLambertMaterial({ vertexColors: true })), erba: matErba() };
   readonly foro = { value: new THREE.Vector3(0, 0, 0) }; private readonly p = nuovoPunto(); private readonly c = new THREE.Color(); qualita: Qualita = { raggio: 5, erba: 0.6, fogliame: 1 };
   constructor(private readonly dati: Dati, private readonly suolo: Suolo, private readonly ostacoli: Ostacoli) {
-    this.uso = new UsoSuolo(dati); preparaUso(this.uso); this.paesaggio = new Paesaggio(dati, this.uso, suolo, LATO);
+    this.uso = new UsoSuolo(dati); suolo.pavimento = this.uso.pavimento; preparaUso(this.uso); this.paesaggio = new Paesaggio(dati, this.uso, suolo, LATO);
     for (const n of suolo.nastri) for (let i = 0; i < n.x.length - 1; i += PEZZO) { const j = Math.min(i + PEZZO / 2, n.x.length - 1), k = `${Math.floor(n.x[j]! / LATO)},${Math.floor(n.z[j]! / LATO)}`, l = this.pezzi.get(k); if (l) l.push([n, i]); else this.pezzi.set(k, [[n, i]]); }
   }
   cambiaQualita(q: Qualita): void { this.qualita = q; this.centro = ''; }
@@ -50,7 +50,7 @@ export class Mondo {
   /** Ciuffi vicino alla strada, dove la camera li vede. */
   private *erba(c: number, r: number): Generator<void, THREE.InstancedMesh | null> {
     const max = Math.round(5200 * this.qualita.erba), prove = max * 5, rnd = casuale(Math.imul(c, 9176) ^ Math.imul(r, 31337)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3(), l: THREE.Matrix4[] = [], p = this.p;
-    for (let i = 0; i < prove && l.length < max; i++) { if (i % 250 === 249) yield; const x = (c + rnd()) * LATO, z = (r + rnd()) * LATO, u = this.uso.in(x, z), a = rnd(), h = rnd(), g = rnd() * 6.28; if (u === USO.acqua || u === USO.roccia || (u === USO.coltivo && a > 0.25)) continue; this.suolo.punto(x, z, p); if (p.carreggiata < 0.7 || p.carreggiata > 20 || a < (p.carreggiata - 4) / 16) continue; const k = (0.26 + h * h * 0.42) * limita(0.55 + p.carreggiata * 0.2, 0.5, 1); l.push(m.compose(t.set(x, p.h - 0.04, z), q.setFromAxisAngle(su, g), s.set(k * 1.5, k, k * 1.5)).clone()); }
+    for (let i = 0; i < prove && l.length < max; i++) { if (i % 250 === 249) yield; const x = (c + rnd()) * LATO, z = (r + rnd()) * LATO, u = this.uso.in(x, z), a = rnd(), h = rnd(), g = rnd() * 6.28; if (u === USO.acqua || u === USO.roccia || u === USO.piazzale || (u === USO.coltivo && a > 0.25)) continue; this.suolo.punto(x, z, p); if (p.carreggiata < 0.7 || p.carreggiata > 20 || a < (p.carreggiata - 4) / 16) continue; const k = (0.26 + h * h * 0.42) * limita(0.55 + p.carreggiata * 0.2, 0.5, 1); l.push(m.compose(t.set(x, p.h - 0.04, z), q.setFromAxisAngle(su, g), s.set(k * 1.5, k, k * 1.5)).clone()); }
     if (!l.length) return null; const w = new THREE.InstancedMesh(this.filo, this.mat.erba, l.length); l.forEach((e, i) => w.setMatrixAt(i, e)); w.receiveShadow = true; w.computeBoundingSphere(); return w;
   }
   private *crea(c: number, r: number): Generator<void, void> {
@@ -64,7 +64,9 @@ export class Mondo {
   }
   private distanza(k: string): number { const [a, b] = k.split(',').map(Number) as [number, number], [c, r] = this.centro.split(',').map(Number) as [number, number]; return Math.max(Math.abs(a - c), Math.abs(b - r)); }
   private dettaglio(k: string): void {
-    const s = this.settori.get(k); if (!s) return; const d = this.distanza(k), g = this.geo[d < 1 + Math.max(0, this.qualita.fogliame) ? (this.qualita.fogliame > 0 ? 0 : 1) : d < (this.qualita.fogliame < 0 ? 1 : 3) ? 1 : 2]; for (const o of s.gruppo.children) if (o instanceof THREE.InstancedMesh && o.userData['sp']) o.geometry = g[o.userData['sp'] as Albero['specie']];
+    const s = this.settori.get(k); if (!s) return; const d = this.distanza(k), f = this.qualita.fogliame, liv = d < 1 + Math.max(0, f) ? (f > 0 ? 0 : 1) : d < (f < 0 ? 1 : 3) ? 1 : 2;
+    // i filari sono migliaia di piante basse e uguali: un gradino di dettaglio in meno appena ci si allontana
+    const filari = f > 0 ? Math.min(d, 2) : d < 1 && f === 0 ? 1 : 2; for (const o of s.gruppo.children) if (o instanceof THREE.InstancedMesh && o.userData['sp']) { const sp = o.userData['sp'] as Albero['specie']; o.geometry = this.geo[sp === 'vite' ? filari as 0 | 1 | 2 : liv][sp]; }
     if (s.erba && (d > 2 || !this.qualita.erba)) { s.gruppo.remove(s.erba); s.erba.dispose(); s.erba = null; }
   }
   private togli(k: string): void { const s = this.settori.get(k)!; this.radice.remove(s.gruppo); s.gruppo.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh) (o.geometry as THREE.BufferGeometry).dispose(); }); this.settori.delete(k); }
