@@ -64,7 +64,7 @@ export class Mondo {
   }
   private distanza(k: string): number { const [a, b] = k.split(',').map(Number) as [number, number], [c, r] = this.centro.split(',').map(Number) as [number, number]; return Math.max(Math.abs(a - c), Math.abs(b - r)); }
   private dettaglio(k: string): void {
-    const s = this.settori.get(k); if (!s) return; const d = this.distanza(k), g = this.geo[d < 1 + this.qualita.fogliame ? (this.qualita.fogliame ? 0 : 1) : d < 3 ? 1 : 2]; for (const o of s.gruppo.children) if (o instanceof THREE.InstancedMesh && o.userData['sp']) o.geometry = g[o.userData['sp'] as Albero['specie']];
+    const s = this.settori.get(k); if (!s) return; const d = this.distanza(k), g = this.geo[d < 1 + Math.max(0, this.qualita.fogliame) ? (this.qualita.fogliame > 0 ? 0 : 1) : d < (this.qualita.fogliame < 0 ? 1 : 3) ? 1 : 2]; for (const o of s.gruppo.children) if (o instanceof THREE.InstancedMesh && o.userData['sp']) o.geometry = g[o.userData['sp'] as Albero['specie']];
     if (s.erba && (d > 2 || !this.qualita.erba)) { s.gruppo.remove(s.erba); s.erba.dispose(); s.erba = null; }
   }
   private togli(k: string): void { const s = this.settori.get(k)!; this.radice.remove(s.gruppo); s.gruppo.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh) (o.geometry as THREE.BufferGeometry).dispose(); }); this.settori.delete(k); }

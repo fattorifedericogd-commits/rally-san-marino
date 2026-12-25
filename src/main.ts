@@ -24,7 +24,7 @@ import { Interfaccia, tempo, type Scelta } from './ui/interfaccia';
 
 const radice = document.getElementById('gioco')!, ui = new Interfaccia(radice), parametri = new URLSearchParams(location.search), sviluppo = import.meta.env.DEV || parametri.has('sviluppo');
 const GRAFICA: Record<Livello, Qualita & { pixel: number; ombra: number }> = {
-  basso: { raggio: 3, erba: 0, fogliame: 0, pixel: 1, ombra: 1024 }, medio: { raggio: 4, erba: 0.55, fogliame: 0, pixel: 1.25, ombra: 2048 }, alto: { raggio: 5, erba: 1, fogliame: 1, pixel: 2, ombra: 4096 },
+  basso: { raggio: 3, erba: 0, fogliame: -1, pixel: 1, ombra: 1024 }, medio: { raggio: 4, erba: 0.55, fogliame: 0, pixel: 1.25, ombra: 2048 }, alto: { raggio: 5, erba: 1, fogliame: 1, pixel: 2, ombra: 4096 },
 };
 
 function scena(): { r: THREE.WebGLRenderer; s: THREE.Scene; sole: THREE.DirectionalLight; cielo: THREE.Mesh } {
@@ -41,7 +41,7 @@ async function avvia(): Promise<void> {
   const dati = await caricaDati(async (n) => { const r = await fetch(`${import.meta.env.BASE_URL}dati/${n}`); if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); });
   const tappa = dati.tappe.find((t) => t.id === (parametri.get('tappa') ?? 'i-laghi')) ?? dati.tappe[0]!, percorso = new Percorso(dati.grafo, passiTappa(dati.grafo, tappa)), suolo = new Suolo(dati.terreno, dati.grafo, percorso), ostacoli = new Ostacoli();
   const { r, s, sole, cielo } = scena(), mondo = new Mondo(dati, suolo, ostacoli), ripresa = new Ripresa(suolo), effetti = new Effetti(), auto = new Auto(AUTO[0]!, suolo, ostacoli), gara = new Gara(percorso, auto);
-  const disposto = allestisci(percorso, suolo, dati.grafo), paglia = ostacoliAllestimento(disposto, percorso, ostacoli), allestimento = new ResaAllestimento(disposto, percorso, suolo, tappa.nome, paglia); s.add(mondo.radice, effetti.radice, allestimento.radice, sfondo(dati, percorso, mondo.foro));
+  const disposto = allestisci(percorso, suolo, dati.grafo), paglia = ostacoliAllestimento(disposto, percorso, ostacoli), allestimento = new ResaAllestimento(disposto, percorso, suolo, tappa.nome, paglia); s.add(mondo.radice, effetti.radice, allestimento.radice, sfondo(dati, percorso, mondo.foro, mondo.uso));
   let mesh = new AutoMesh(auto), stato: 'menu' | 'gara' | 'pausa' | 'fine' = 'menu', scelta = 3, mostra = false, pilota: Pilota | null = null, guida: Comandi = { gas: 0, freno: 0, sterzo: 0, mano: 0 }; s.add(mesh.radice);
 
   // risoluzione: parte dal massimo del livello e scende da sola se il computer fatica
