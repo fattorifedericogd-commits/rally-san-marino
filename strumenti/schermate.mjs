@@ -5,7 +5,7 @@ import { preview } from 'vite';
 const require = createRequire(import.meta.url); let pw; try { pw = require('playwright'); } catch { pw = createRequire('/opt/node22/lib/node_modules/')('playwright'); }
 const dir = process.argv[2] ?? 'schermate', vista = Number(process.argv[3] ?? 1), punti = (process.argv[4] ?? '6,260,620,1150,1505,1900,2255,2700,3200,3780').split(',').map(Number); mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4179, strictPort: false } }), url = server.resolvedUrls.local[0];
-const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } }), errori = [];
+const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: Number(process.env.SCALA ?? 1) }), errori = [];
 p.on('pageerror', (e) => errori.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') if (!m.text().includes('GPU stall')) errori.push(m.text()); });
 await p.goto(`${url}?sviluppo`); const t0 = Date.now(); await p.waitForSelector('.via', { timeout: 90000 }); console.log('pronto in', ((Date.now() - t0) / 1000).toFixed(1), 's'); if (!process.argv[4]) await p.screenshot({ path: `${dir}/menu.png` });
 await p.addStyleTag({ content: '.lil-gui { display: none !important }' }); await p.evaluate((v) => { titano.monta(3); titano.parti(); titano.ripresa.vista = v; titano.pilota(true); }, vista);

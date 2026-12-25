@@ -15,7 +15,7 @@ export class Gara {
   rientra(): void { if (this.stato !== 'corsa') return; this.penalita += PENALITA_RIENTRO; this.rientri++; this.s = Math.min(Math.max(PARTENZA, this.s), this.percorso.lunghezza - 8); this.colloca(this.s); this.sottosopra = 0; }
   passo(k: Comandi): void {
     if (this.stato === 'conto') { this.conto -= DT; this.auto.passo({ ...FERMO, gas: k.gas }); if (this.conto <= 0) this.stato = 'corsa'; return; }
-    this.auto.passo(this.stato === 'arrivo' ? { gas: 0, freno: Math.abs(this.auto.vAvanti) > 1 ? 0.6 : 0, sterzo: k.sterzo, mano: Math.abs(this.auto.vAvanti) > 1 ? 0 : 1 } : k);
+    this.auto.passo(this.stato === 'arrivo' ? { gas: 0, freno: Math.abs(this.auto.vAvanti) > 1 ? 1 : 0, sterzo: k.sterzo, mano: Math.abs(this.auto.vAvanti) > 1 ? 0 : 1 } : k);
     if (this.stato !== 'corsa') return;
     this.tempo += DT; const q = this.percorso.proietta(this.auto.p[0], this.auto.p[2], this.s); if (Math.abs(q.lato) < 40) this.s = q.s; this.lato = q.lato;
     this.sottosopra = this.auto.capovolta && this.auto.velocita < 3 ? this.sottosopra + DT : 0; if (this.sottosopra > 1.5) this.rientra();

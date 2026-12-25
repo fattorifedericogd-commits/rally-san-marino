@@ -92,8 +92,20 @@ Verso, partenza e arrivo sono **ricostruiti**: gli estremi sono scelti tra gli i
 
 Nomi non trovati in OSM: Piazza Salvatore Conti, Piazza Dodici Ottobre. Abbreviazioni risolte: Via A. Barbieri, Via N. Tommaseo, Via F. Flora, Strada Moricce (delle Moricce), Strada Seralli (dei Seralli), Via Maccioni Francesco (Francesco Maccioni), Via IV Giugno (Quattro Giugno).
 
-## Da risolvere nella fase 2
+## Scelte e stime della fase 2
 
-- Alcune svolte agli incroci hanno raggio di 3–5 m (l'angolo OSM): serve una traiettoria raccordata nella larghezza dell'incrocio.
-- Dove la prova svolta a un incrocio, la pendenza può cambiare di colpo: serve un raccordo verticale.
-- Terreno adattato alla sede stradale (scarpate, trincee, muri): non ancora fatto.
+- **Svolte agli incroci**: gli angoli OSM (raggio 3–5 m) sono raccordati. Sulla prova la strada si allarga fino a 2,4 m per lato nelle svolte strette: è una stima, OSM non riporta l'ampiezza degli incroci.
+- **Raccordi verticali**: dove la prova svolta a un incrocio, la pendenza cambia in modo graduale. Gradino massimo misurato su "I Laghi": 3,2 cm ogni 25 cm.
+- **Larghezze**: su "I Laghi" sono tutte stimate dalla classe della strada (4,5–5,8 m). OSM non le riporta.
+- **Fondo**: asfalto dichiarato in OSM su gran parte di "I Laghi"; dedotto dalla classe su Strada dei Laghi, Strada dei Bugari e sull'inizio di Strada Ca' Barigone.
+- **Scarpate**: il terreno si raccorda alla strada in 5–28 m. I muri di sostegno non ci sono ancora.
+- **Edifici sulla strada**: alcune piante OSM toccano la carreggiata stimata (cinque entro 3,5 m dall'asse su "I Laghi"). Il muro arretra fino a 40 cm oltre il bordo: è la larghezza stimata, non l'edificio, il dato più debole.
+- **Altezze degli edifici**: se OSM non le riporta, sono stimate dalla superficie (2,8–8 m).
+- **Vegetazione**: boschi, vigne e campi stanno dove li mette OSM. La posizione dei singoli alberi e la direzione dei filari sono generate, non rilevate.
+- **Ponti e gallerie**: la quota è interpolata, ma non hanno ancora un modello proprio.
+
+## Da risolvere
+
+- Muri, ponti, gallerie, rotatorie e piazzole visibili (fasi 3 e 4).
+- Quote oltre l'area attuale per calanchi, costa di Rimini e mare (fase 4).
+- Tratto finale delle salite verso Città, vedi sopra.

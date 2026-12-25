@@ -10,7 +10,7 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - Titoli in italiano con la maiuscola solo sulla prima parola.
 
 ## Stato
-- Fase 1 (dati): completata, in attesa del via libera. Fase 2 (guida su "I Laghi"): da iniziare.
+- Fase 1 (dati): approvata. Fase 2 (guida su "I Laghi"): completata nei criteri misurabili; se la guida diverte lo giudica Federico. Fase 3 (stile): da iniziare solo dopo il via libera.
 
 ## Decisioni
 - **Dispositivi**: solo computer, tastiera e gamepad. Su telefono un avviso.
@@ -18,10 +18,26 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Logo e interfaccia**: progettati da Claude.
 - **Atmosfera principale** (fase 3): autunno al tramonto.
 - **Quote**: TINITALY 1.1, motivazione in `docs/dati.md`.
+- **Editor di tappe** (fase 5): specifiche in `docs/tappe.md`. Prove ufficiali e utente nello stesso formato, nessuna tappa nel codice.
+- **Paesaggio riconoscibile** (fasi 3 e 4): regole, fonti, licenze e schede in `docs/luoghi.md`. Mai dati da Google Maps, Earth o Street View.
+- **Una sola superficie**: `Suolo.punto()` serve sia la fisica sia la grafica, così ciò che si vede è ciò che si tocca.
+- **Sterzo da tastiera**: tasti trasformati in valori graduali (`COMANDI`), stessa fisica del gamepad.
 - **Strumenti dati in Python**: rasterio, pyproj, shapely e scipy non hanno equivalenti maturi in TypeScript. Il gioco resta in TypeScript strict, Vite, Three.js.
+
+## Architettura
+- `src/nucleo/`: dati, tappe, suolo, fisica (120 Hz), ostacoli, gara, pilota automatico. Nessuna dipendenza da grafica o browser.
+- `src/resa/`: Three.js. `mondo.ts` carica settori di 96 m attorno all'auto; `camera.ts` ha le quattro inquadrature; `palette.ts` i colori.
+- `src/ui/`: HTML e CSS. `src/ingressi.ts`: tastiera e gamepad. `src/main.ts`: ciclo di gioco.
+- Riferimento: x est, y quota, z = −nord, metri. Direzione 0 verso nord, positiva a sinistra.
+- `?sviluppo` nell'indirizzo mostra il pannello di regolazione, `?tappa=le-tane` sceglie la prova.
 
 ## Comandi
 ```
+npm install
+npm run dev
+npm test                       # fisica, dati, gare complete su tutte le prove
+npm run build && npm run schermate -- schermate 1 6,1505   # cartella, vista, metri
+
 pip install -r strumenti/requirements.txt
 cd strumenti
 python3 scarica.py             # dati-grezzi/ (non versionati)
