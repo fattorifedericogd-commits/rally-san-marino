@@ -4,7 +4,7 @@
  */
 import type { Fondo, Grafo, Terreno } from './dati';
 import { limita, morbido } from './mate';
-import type { Percorso } from './tappa';
+import { segnaletica, trasversale, type Percorso } from './tappa';
 
 export type Superficie = Fondo | 'erba';
 export interface Punto { h: number; superficie: Superficie; /** distanza dal bordo della banchina, negativa sulla strada */ bordo: number; /** distanza dal bordo della carreggiata */ carreggiata: number; /** come sopra, ma solo per la prova speciale o solo per le altre strade */ prova: number; laterale: number }
@@ -12,15 +12,15 @@ export const nuovoPunto = (): Punto => ({ h: 0, superficie: 'erba', bordo: 0, ca
 
 const CELLA = 16, PORTATA = 36, SCARPATA_MAX = 28, CAMPI = 13;
 const FONDI: Fondo[] = ['asfalto', 'pave', 'ghiaia', 'sterrato'];
-/** Pendenza trasversale: piena al 6% sotto 60 m di raggio, positiva = lato destro più alto (svolta a sinistra). */
-export const trasversale = (curva: number): number => limita(curva * 60, -1, 1) * 0.06;
 
-export interface Nastro { x: Float64Array; z: Float64Array; semi: Float64Array; banchina: Float64Array; fondo: Fondo; priorita: 0 | 1; classe: string }
+export interface Nastro { x: Float64Array; z: Float64Array; semi: Float64Array; banchina: Float64Array; segni: Uint8Array; fondo: Fondo; priorita: 0 | 1; classe: string }
 
 export class Suolo {
   /** Segmenti: ax, ay, az, bx, by, bz, semiA, semiB, banchina, traversoA, traversoB, fondo, priorità. */
   private seg: Float32Array; private ns = 0;
   private readonly base = new Map<number, number[]>(); private readonly vicini = new Map<number, Int32Array>();
+  /** Aree pavimentate fuori dalle strade (da UsoSuolo): si guidano come asfalto. */
+  pavimento: ((x: number, z: number) => boolean) | null = null;
   readonly nastri: Nastro[] = [];
   private d = new Float64Array(256);
   constructor(private readonly terreno: Terreno, grafo: Grafo, percorso: Percorso | null) {
@@ -34,15 +34,15 @@ export class Suolo {
         const ax = x[j]! - x[j - 1]!, az = z[j]! - z[j - 1]!, bx = x[j + 1]! - x[j]!, bz = z[j + 1]! - z[j]!;
         const k = Math.atan2(-(ax * bz - az * bx), ax * bx + az * bz) / Math.max(Math.hypot(ax, az), 0.5); t[j] = trasversale(k) * limita(Math.min(j, m - 1 - j) / 4, 0, 1); // piatta agli incroci
       }
-      this.aggiungi({ x, z, semi: new Float64Array(m).fill(a.larghezza / 2), banchina: new Float64Array(m).fill(a.banchina), fondo: a.fondo, priorita: 0, classe: a.classe }, y, t);
+      this.aggiungi({ x, z, semi: Float64Array.from(grafo.larghezze[i]!, (v) => v / 20), segni: new Uint8Array(m).fill(segnaletica(a)), banchina: new Float64Array(m).fill(a.banchina), fondo: a.fondo, priorita: 0, classe: a.classe }, y, t);
     });
     if (percorso) {
-      const t = percorso.curva.map(trasversale); let i = 0;
+      const t = percorso.traverso; let i = 0;
       while (i < percorso.n) {  // un nastro per ogni tratto continuo con lo stesso fondo, senza rifare quelli ripetuti
         if (!percorso.nuovo[i]) { i++; continue; }
         let j = i; while (j + 1 < percorso.n && percorso.nuovo[j + 1] && percorso.fondo[j + 1] === percorso.fondo[i]) j++;
         const f = Math.min(percorso.n, j + 2), c = (a: Float64Array): Float64Array => a.slice(i, f);
-        this.aggiungi({ x: c(percorso.x), z: c(percorso.z), semi: c(percorso.semi), banchina: c(percorso.banchina), fondo: percorso.fondo[i]!, priorita: 1, classe: 'prova' }, c(percorso.y), c(t)); i = j + 1;
+        this.aggiungi({ x: c(percorso.x), z: c(percorso.z), semi: c(percorso.semi), segni: percorso.segni.slice(i, f), banchina: c(percorso.banchina), fondo: percorso.fondo[i]!, priorita: 1, classe: 'prova' }, c(percorso.y), c(t)); i = j + 1;
       }
     }
   }
@@ -67,7 +67,7 @@ export class Suolo {
 
   punto(x: number, z: number, out: Punto): Punto {
     const naturale = this.terreno.quota(x, z), c = this.candidati(x, z), q = this.seg, n = c.length;
-    out.h = naturale; out.superficie = 'erba'; out.bordo = PORTATA; out.carreggiata = PORTATA; out.prova = PORTATA; out.laterale = PORTATA; if (!n) return out;
+    out.h = naturale; out.superficie = 'erba'; out.bordo = PORTATA; out.carreggiata = PORTATA; out.prova = PORTATA; out.laterale = PORTATA; const pav = this.pavimento?.(x, z) ?? false; if (pav) out.superficie = 'asfalto'; if (!n) return out;
     if (this.d.length < n * 3) this.d = new Float64Array(n * 6);
     const D = this.d; let minimo = PORTATA, prova = PORTATA, strada = PORTATA, sp = PORTATA, sl = PORTATA, fondo = -1, pf = -1;
     for (let i = 0; i < n; i++) {
@@ -85,7 +85,7 @@ export class Suolo {
     }
     // La prova speciale comanda: dove passa, le strade laterali si adeguano alla sua quota.
     const altre = prova < PORTATA ? morbido(prova / 4) + 1e-6 : 1; let W = 0, H = 0;
-    for (let i = 0; i < n; i++) { const d = D[i * 3]!, a = d * d + 0.25, w = (D[i * 3 + 2]! / (a * a)) * (q[c[i]! * CAMPI + 12] ? 1 : altre); W += w; H += w * D[i * 3 + 1]!; }
+    for (let i = 0; i < n; i++) { const d = D[i * 3]!, a = d * d + 0.6, w = (D[i * 3 + 2]! / (a * a)) * (q[c[i]! * CAMPI + 12] ? 1 : altre); W += w; H += w * D[i * 3 + 1]!; }
     const zs = H / W, salto = naturale - zs, larg = limita(3 + 2.2 * Math.abs(salto), 5, SCARPATA_MAX);
     out.h = zs + salto * morbido(minimo / larg); out.bordo = minimo; out.carreggiata = strada; out.prova = sp; out.laterale = sl; if (fondo >= 0) out.superficie = FONDI[fondo]!;
     return out;

@@ -11,7 +11,7 @@ import { Ostacoli } from './nucleo/ostacoli';
 import { Pilota } from './nucleo/pilota';
 import { Suolo } from './nucleo/suolo';
 import { Percorso, impronta, passiTappa } from './nucleo/tappa';
-import { opzioni, salva } from './preferenze';
+import { opzioni, salva, type Grafica } from './preferenze';
 import { ResaAllestimento } from './resa/allestimento';
 import { AutoMesh } from './resa/autoMesh';
 import { Ripresa, VISTE } from './resa/camera';
@@ -44,16 +44,21 @@ async function avvia(): Promise<void> {
   const disposto = allestisci(percorso, suolo, dati.grafo), paglia = ostacoliAllestimento(disposto, percorso, ostacoli), allestimento = new ResaAllestimento(disposto, percorso, suolo, tappa.nome, paglia); s.add(mondo.radice, effetti.radice, allestimento.radice, sfondo(dati, percorso, mondo.foro, mondo.uso));
   let mesh = new AutoMesh(auto), stato: 'menu' | 'gara' | 'pausa' | 'fine' = 'menu', scelta = 3, mostra = false, pilota: Pilota | null = null, guida: Comandi = { gas: 0, freno: 0, sterzo: 0, mano: 0 }; s.add(mesh.radice);
 
-  // risoluzione: parte dal massimo del livello e scende da sola se il computer fatica
-  let scala = 1, lento = 0, veloce = 0, allMinimo = 0;
-  const ridimensiona = (): void => { r.setPixelRatio(Math.min(devicePixelRatio, GRAFICA[opzioni.grafica].pixel) * scala); r.setSize(innerWidth, innerHeight, false); ripresa.camera.aspect = innerWidth / innerHeight; };
-  const grafica = (): void => { const g = GRAFICA[opzioni.grafica]; mondo.cambiaQualita(g); if (sole.shadow.mapSize.x !== g.ombra) { sole.shadow.mapSize.set(g.ombra, g.ombra); sole.shadow.map?.dispose(); sole.shadow.map = null; } scala = 1; lento = veloce = allMinimo = 0; ridimensiona(); };
-  const adatta = (dt: number): void => {
-    if (dt > 0.25 || document.hidden) return; const ms = msFoto; if (ms > 20.5) { lento += dt; veloce = 0; } else if (ms < 17.4) { veloce += dt; lento = 0; } else lento = veloce = 0;
-    if (lento > 1.2 && scala > 0.62) { scala = Math.max(0.6, scala - 0.13); lento = 0; ridimensiona(); } else if (veloce > 8 && scala < 1) { scala = Math.min(1, scala + 0.08); veloce = 0; ridimensiona(); }
-    allMinimo = scala < 0.62 && ms > 24 ? allMinimo + dt : 0; if (allMinimo > 4 && opzioni.grafica !== 'basso') { opzioni.grafica = opzioni.grafica === 'alto' ? 'medio' : 'basso'; grafica(); ui.messaggio(`grafica ${opzioni.grafica}, per restare fluidi`, 2600); }
+  /*
+   * Fluidità. In gara cambia solo la risoluzione, a piccoli passi: non si vedono salti. Il livello, che ricostruisce il paesaggio,
+   * si sceglie da solo solo in modalità automatica e solo fuori gara: nel menu, misurando il computer, o alla partenza successiva.
+   */
+  let livello: Livello = opzioni.dettaglio === 'automatico' ? 'medio' : opzioni.dettaglio, scala = 1, lento = 0, veloce = 0, alLimite = 0, fluido = 0, daAbbassare = false, provato = false;
+  const ridimensiona = (): void => { r.setPixelRatio(Math.min(devicePixelRatio, GRAFICA[livello].pixel) * scala); r.setSize(innerWidth, innerHeight, false); ripresa.camera.aspect = innerWidth / innerHeight; };
+  const grafica = (l: Livello): void => { livello = l; const g = GRAFICA[l]; mondo.cambiaQualita(g); if (sole.shadow.mapSize.x !== g.ombra) { sole.shadow.mapSize.set(g.ombra, g.ombra); sole.shadow.map?.dispose(); sole.shadow.map = null; } scala = 1; lento = veloce = alLimite = fluido = 0; daAbbassare = false; ridimensiona(); };
+  const abbassa = (): void => { if (daAbbassare && livello !== 'basso') { provato = true; grafica(livello === 'alto' ? 'medio' : 'basso'); } daAbbassare = false; };
+  const adatta = (dt: number, inGara: boolean): void => {
+    if (dt > 0.25 || document.hidden) return; const ms = msFoto, minimo = inGara ? 0.55 : 0.8; if (ms > 20.5) { lento += dt; veloce = 0; } else if (ms < 17.6) { veloce += dt; lento = 0; } else lento = veloce = 0;
+    if (lento > 0.8 && scala > minimo + 0.01) { scala = Math.max(minimo, scala * (ms > 30 ? 0.88 : 0.94)); lento = 0; fluido = 0; ridimensiona(); } else if (veloce > 10 && scala < 1) { scala = Math.min(1, scala + 0.05); veloce = 0; ridimensiona(); }
+    alLimite = scala < minimo + 0.02 && ms > 22 ? alLimite + dt : 0; if (alLimite > 2 && opzioni.dettaglio === 'automatico') { daAbbassare = true; if (!inGara) abbassa(); }
+    fluido = !inGara && scala === 1 && ms < 12 ? fluido + dt : 0; if (fluido > 4 && !provato && opzioni.dettaglio === 'automatico' && livello === 'medio') { provato = true; grafica('alto'); } // solo con schermi oltre 60 Hz si vede che avanza potenza
   };
-  addEventListener('resize', ridimensiona); grafica();
+  addEventListener('resize', ridimensiona); grafica(livello);
 
   const chiave = (i: number): string => `titano:${impronta(tappa)}:${AUTO[i]!.id}`, record = (i: number): number | null => { try { const v = localStorage.getItem(chiave(i)); return v ? Number(v) : null; } catch { return null; } };
   const sensibilita = (): void => { auto.ampiezza = SENSIBILITA[opzioni.guida].ampiezza; };
@@ -61,11 +66,11 @@ async function avvia(): Promise<void> {
   const azzera = (): void => { gara.ricomincia(); for (const q of paglia) q.via = false; effetti.azzera(); ripresa.azzera(); ui.centro(''); ui.curva(null); };
   const scelte = (): Scelta[] => [
     { nome: 'sensibilità dello sterzo', valori: ['basso', 'medio', 'alto'], attuale: opzioni.guida, cambia: (v) => { opzioni.guida = v as Livello; salva(); sensibilita(); } },
-    { nome: 'dettaglio grafico', valori: ['basso', 'medio', 'alto'], attuale: opzioni.grafica, cambia: (v) => { opzioni.grafica = v as Livello; salva(); grafica(); } },
+    { nome: 'dettaglio grafico', valori: ['automatico', 'basso', 'medio', 'alto'], attuale: opzioni.dettaglio, cambia: (v) => { opzioni.dettaglio = v as Grafica; salva(); if (v !== 'automatico') grafica(v as Livello); else provato = false; } },
     { nome: 'indicazione delle curve', valori: ['sì', 'no'], attuale: opzioni.curve, cambia: (v) => { opzioni.curve = v as 'sì' | 'no'; salva(); } },
   ];
   const menu = (): void => { stato = 'menu'; ui.gara(false); monta(scelta); azzera(); ui.avvio(tappa.nome, percorso.lunghezza / 1000, AUTO, scelta, record, (i) => { monta(i); gara.ricomincia(); }, parti, scelte()); };
-  const parti = (): void => { azzera(); stato = 'gara'; ui.nascondi(); ui.gara(true); (document.activeElement as HTMLElement | null)?.blur(); };
+  const parti = (): void => { abbassa(); azzera(); stato = 'gara'; ui.nascondi(); ui.gara(true); (document.activeElement as HTMLElement | null)?.blur(); };
   const riprendi = (): void => { stato = 'gara'; ui.nascondi(); (document.activeElement as HTMLElement | null)?.blur(); };
   const ingressi = new Ingressi((a) => {
     if (a === 'misure') { mostra = !mostra; if (!mostra) ui.misure(null); }
@@ -85,7 +90,7 @@ async function avvia(): Promise<void> {
     const e = 130 / sole.shadow.mapSize.x, bx = Math.round(pos.x / e) * e, bz = Math.round(pos.z / e) * e; sole.target.position.set(bx, pos.y, bz); sole.position.copy(sole.target.position).addScaledVector(dirSole, 200);
     if (disegna) { r.info.reset(); r.render(s, ripresa.camera); }
   };
-  if (sviluppo) { const { pannello } = await import('./ui/pannello'); pannello({ AUTO, FONDI, AIUTI, COMANDI, VISTE, scelta: () => scelta }); Object.assign(window, { titano: { gara, auto, percorso, suolo, ripresa, mondo, scena: s, disposto, renderer: r, pilota: (si: boolean, foga?: number) => { pilota = si ? new Pilota(percorso, auto, foga) : null; }, monta, parti, grafica: (l: Livello) => { opzioni.grafica = l; grafica(); }, disegna: () => { fermo = 2; }, salta: (m: number) => { const p = percorso.punto(m); gara.stato = 'corsa'; gara.s = m; if (pilota) pilota.s = m; auto.colloca(p.x, p.z, percorso.direzione(m)); while (mondo.aggiorna(p.x, p.z, 1000)); ripresa.azzera(); }, avanza: (sec: number) => { for (let i = 0; i < sec * 120; i++) { guida = pilota ? pilota.guida(auto) : guida; gara.passo(guida); if (i % 2) fotogramma(DT * 2, 1, false); if (i % 60 === 59) mondo.aggiorna(auto.p[0], auto.p[2], 1000); } while (mondo.aggiorna(auto.p[0], auto.p[2], 1000)); hud(); ui.centro(''); fermo = 2; } } }); }
+  if (sviluppo) { const { pannello } = await import('./ui/pannello'); pannello({ AUTO, FONDI, AIUTI, COMANDI, VISTE, scelta: () => scelta }); Object.assign(window, { titano: { gara, auto, percorso, suolo, ripresa, mondo, scena: s, disposto, renderer: r, pilota: (si: boolean, foga?: number) => { pilota = si ? new Pilota(percorso, auto, foga) : null; }, monta, parti, grafica: (l: Livello) => { opzioni.dettaglio = l; grafica(l); }, disegna: () => { fermo = 2; }, salta: (m: number) => { const p = percorso.punto(m); gara.stato = 'corsa'; gara.s = m; if (pilota) pilota.s = m; auto.colloca(p.x, p.z, percorso.direzione(m)); while (mondo.aggiorna(p.x, p.z, 1000)); ripresa.azzera(); }, avanza: (sec: number) => { for (let i = 0; i < sec * 120; i++) { guida = pilota ? pilota.guida(auto) : guida; gara.passo(guida); if (i % 2) fotogramma(DT * 2, 1, false); if (i % 60 === 59) mondo.aggiorna(auto.p[0], auto.p[2], 1000); } while (mondo.aggiorna(auto.p[0], auto.p[2], 1000)); hud(); ui.centro(''); fermo = 2; } } }); }
   const ciclo = (ora: number): void => {
     requestAnimationFrame(ciclo); const reale = (ora - prima) / 1000, dt = Math.min(reale, 0.1); prima = ora; msFoto += (Math.min(reale, 0.25) * 1000 - msFoto) * 0.05;
     if (fermo) { if (fermo-- === 2) fotogramma(0, 1); else fermo = 1; return; } // cattura: un solo disegno, poi immagine ferma
@@ -99,8 +104,8 @@ async function avvia(): Promise<void> {
       }
       if (gara.stato !== 'arrivo') finito = false;
     } else ingressi.leggi(dt);
-    mondo.aggiorna(auto.p[0], auto.p[2], 2.5); if (stato === 'gara') adatta(reale); fotogramma(dt, accumulo / DT);
-    if (mostra && ++conta % 12 === 0) { const i = r.info.render; ui.misure(`${(1000 / msFoto).toFixed(0)} fotogrammi/s\n${msFoto.toFixed(1)} ms a fotogramma\n${i.calls} chiamate di disegno\n${(i.triangles / 1000).toFixed(0)} mila triangoli\nfisica ${msFisica.toFixed(3)} ms a passo\n${r.domElement.width} × ${r.domElement.height}, grafica ${opzioni.grafica}`); }
+    mondo.aggiorna(auto.p[0], auto.p[2], 2.5); if (stato === 'gara' || stato === 'menu') adatta(reale, stato === 'gara'); fotogramma(dt, accumulo / DT);
+    if (mostra && ++conta % 12 === 0) { const i = r.info.render; ui.misure(`${(1000 / msFoto).toFixed(0)} fotogrammi/s\n${msFoto.toFixed(1)} ms a fotogramma\n${i.calls} chiamate di disegno\n${(i.triangles / 1000).toFixed(0)} mila triangoli\nfisica ${msFisica.toFixed(3)} ms a passo\n${r.domElement.width} × ${r.domElement.height}, grafica ${livello}`); }
   };
   menu(); fotogramma(0, 1, false); r.compile(s, ripresa.camera);
   { // tutto passa una volta dalla scheda grafica prima di giocare: girando la camera non resta nulla da caricare

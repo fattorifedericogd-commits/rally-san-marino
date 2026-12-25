@@ -22,8 +22,13 @@ Venti vedute note, confrontate con foto reali dallo stesso punto e corrette. Poi
 | Copernicus Sentinel-2 | colori del territorio | accesso libero e gratuito; dicitura da citare da verificare | raggiungibile |
 | Wikimedia Commons | aspetto dei luoghi | varia per ogni file, da annotare una per una | oggi rifiuta le richieste (429), da riprovare |
 | Mapillary | aspetto delle strade | CC BY-SA per i contenuti degli utenti | serve una chiave gratuita |
-| OpenHeritage3D, [Mount Titano](https://doi.org/10.26301/296p-dn53) | forma della rupe | **CC BY-NC-SA 4.0** | da decidere |
-| OpenHeritage3D, [The Cesta](https://doi.org/10.26301/2h6g-jz80) | seconda torre | **CC BY-NC-SA 4.0** | da decidere |
+| Meta e World Resources Institute, CHMv2 | alberi | CC BY 4.0, attribuzione | in uso |
+| Ortofoto AGEA, Regione Emilia-Romagna | misure di strade, edifici, piazzali | da verificare, nessuna immagine ridistribuita | in uso solo per misurare |
+| [Panoramax](https://api.panoramax.xyz) | 125 foto stradali, quasi tutte in Città | CC BY-SA 4.0 | da usare come riferimento per il centro |
+| OpenHeritage3D, [Mount Titano](https://doi.org/10.26301/296p-dn53) | forma della rupe | **CC BY-NC-SA 4.0** | utilizzabile, serve lo scaricamento da parte di Federico |
+| OpenHeritage3D, [The Cesta](https://doi.org/10.26301/2h6g-jz80) | seconda torre | **CC BY-NC-SA 4.0** | utilizzabile, serve lo scaricamento da parte di Federico |
+
+**Decisione di Federico**: per ora il gioco non ha uso commerciale, quindi le fonti non commerciali sono ammesse. Se cambierà, rupe e torri andranno rimodellate da altre fonti.
 
 **Vincolo di OpenHeritage3D**: un modello derivato da questi rilievi non può avere uso commerciale e va distribuito con la stessa licenza. Se il gioco potrà avere usi commerciali, sponsor compresi, rupe e torri vanno modellate da altre fonti. Per scaricare i dati il sito chiede nome ed email: lo può fare solo Federico. Altri rilievi dello stesso archivio (Guaita, Montale, Palazzo Pubblico, Basilica) hanno la licenza ancora da verificare.
 

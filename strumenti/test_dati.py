@@ -21,7 +21,7 @@ def test_continuita_archi_e_quote_agli_incroci(g):
 
 def test_passo_e_valori(g):
     for p in g.punti:
-        assert np.isfinite(p).all() and np.hypot(*np.diff(p[:, :2], axis=0).T).max() < 5.5
+        assert np.isfinite(p).all() and np.hypot(*np.diff(p[:, :2], axis=0).T).max() < 6.5       # passo 3 m; vicino agli incroci spostati sull'asfalto misurato un tratto può allungarsi
 
 def test_rete_connessa(g):
     visti, pila = {0}, [g.archi[int(g.lung.argmax())]["da"]]; visti = set(pila)
@@ -36,7 +36,7 @@ def test_prove_continue(g):
         n = None; passi = g.passi(s)
         for k, v in passi:
             a = g.archi[k]; i, f = (a["da"], a["a"]) if v == 1 else (a["a"], a["da"]); assert n in (None, i), s["nome"]; n = f
-        l = g.linea(passi); d = np.diff(l, axis=0); assert np.hypot(d[:, 0], d[:, 1]).max() < 5.5
+        l = g.linea(passi); d = np.diff(l, axis=0); assert np.hypot(d[:, 0], d[:, 1]).max() < 6.5       # passo 3 m; vicino agli incroci spostati sull'asfalto misurato un tratto può allungarsi
         x = np.arange(0, progressiva(l)[-1], 20); assert np.abs(np.diff(np.interp(x, progressiva(l), l[:, 2]))).max() / 20 < .30, s["nome"]
 
 def test_id_stabili(g):
@@ -56,5 +56,13 @@ def test_scostamento_da_osm(g):
     from shapely import LineString, STRtree, points, distance
     from grafo import carica
     way = {w["id"]: LineString(w["xy"]) for w in carica()[1]}
-    s = [distance(points(p[:, :2]), way[a["way"]]).max() for p, a in zip(g.punti, g.archi)]
-    assert max(s) <= 1.52
+    s = np.concatenate([distance(points(p[:, :2]), way[a["way"]]) for p, a in zip(g.punti, g.archi)])
+    assert np.percentile(s, 50) < 0.5 and np.percentile(s, 99) < 2.5 and s.max() < 6        # l'asse segue l'asfalto misurato nelle ortofoto, OSM resta la guida
+
+def test_larghezze(g):
+    w = np.fromfile(USCITA / "larghezze.bin", "u1") / 10; n = [a["n"] + 1 for a in g.archi]; assert len(w) == sum(n) and w.min() >= 2.2 and w.max() <= 16
+    k = np.r_[0, np.cumsum(n)]; med = lambda c: np.median(np.concatenate([w[k[i]:k[i + 1]] for i, a in enumerate(g.archi) if a["misurata"] and a["classe"] == c]))
+    assert 8.5 < med("primary") < 12 and 7 < med("tertiary") < 10 and 5 < med("unclassified") < 7       # due corsie vere sulle strade principali
+
+def test_file_paralleli():
+    e = json.loads((USCITA / "edifici.json").read_text()); assert (USCITA / "tetti.bin").stat().st_size == 3 * len(e) and (USCITA / "alberi.bin").stat().st_size % 5 == 0

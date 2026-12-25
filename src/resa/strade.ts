@@ -8,7 +8,7 @@ class Reticolo {
   pos: number[] = []; nor: number[] = []; ix: number[] = []; col: number[] = []; corsia: number[] = []; dati: number[] = []; bordo: number[] = [];
   mesh(m: THREE.Material): THREE.Mesh | null {
     if (!this.ix.length) return null; const g = new THREE.BufferGeometry(), a = (n: string, v: number[], k: number): void => { if (v.length) g.setAttribute(n, new THREE.Float32BufferAttribute(v, k)); };
-    a('position', this.pos, 3); a('normal', this.nor, 3); a('color', this.col, 3); a('corsia', this.corsia, 1); a('dati', this.dati, 4); a('bordo', this.bordo, 1); g.setIndex(this.ix); const w = new THREE.Mesh(g, m); w.receiveShadow = true; return w;
+    a('position', this.pos, 3); a('normal', this.nor, 3); a('color', this.col, 3); a('corsia', this.corsia, 2); a('dati', this.dati, 4); a('bordo', this.bordo, 1); g.setIndex(this.ix); const w = new THREE.Mesh(g, m); w.receiveShadow = true; return w;
   }
 }
 /** Griglia righe × colonne con una riga in più ai capi: le normali restano continue tra un settore e l'altro. */
@@ -20,11 +20,11 @@ function griglia(x: Float64Array, y: Float64Array, z: Float64Array, col: number,
 export function* strade(pezzi: [Nastro, number][], lungo: number, suolo: Suolo, mat: { margini: THREE.Material; laterali: THREE.Material; prova: THREE.Material }): Generator<void, THREE.Mesh[]> {
   const mg = new Reticolo(), lt = new Reticolo(), pr = new Reticolo();
   for (const [n, i0] of pezzi) {
-    const ult = n.x.length - 1, i1 = Math.min(i0 + lungo, ult), a = Math.max(0, i0 - 1), b = Math.min(ult, i1 + 1), righe = b - a + 1, f = FONDO[n.fondo]!, sterrata = n.fondo === 'sterrato' || n.fondo === 'ghiaia' ? 1 : 0, tot = righe * 5, x = new Float64Array(tot), y = new Float64Array(tot), z = new Float64Array(tot), dentro = new Uint8Array(tot), o = n.priorita ? pr : lt, M = 10, mx = new Float64Array(righe * M), my = new Float64Array(righe * M), mz = new Float64Array(righe * M);
+    const passo = n.priorita ? 2 : 3, ult = n.x.length - 1, i1 = Math.min(i0 + lungo, ult), a = Math.max(0, i0 - 1), b = Math.min(ult, i1 + 1), righe = b - a + 1, f = FONDO[n.fondo]!, sterrata = n.fondo === 'sterrato' || n.fondo === 'ghiaia' ? 1 : 0, tot = righe * 5, x = new Float64Array(tot), y = new Float64Array(tot), z = new Float64Array(tot), dentro = new Uint8Array(tot), o = n.priorita ? pr : lt, M = 10, mx = new Float64Array(righe * M), my = new Float64Array(righe * M), mz = new Float64Array(righe * M);
     for (let r = 0; r < righe; r++) {
-      const i = a + r, h = Math.max(0, i - 1), k = Math.min(ult, i + 1), dx = n.x[k]! - n.x[h]!, dz = n.z[k]! - n.z[h]!, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, w = n.semi[i]!, t = w + n.banchina[i]!, vera = !(i < i0 || i > i1); let sx = 1, dx_ = 1;
+      const i = a + r, h = Math.max(0, i - 1), k = Math.min(ult, i + 1), dx = n.x[k]! - n.x[h]!, dz = n.z[k]! - n.z[h]!, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, sg = n.segni[i]!, w = n.semi[i]!, t = w + n.banchina[i]!, vera = !(i < i0 || i > i1); let sx = 1, dx_ = 1;
       for (let c = 0; c < 5; c++) { const q = w * (c / 2 - 1), j = r * 5 + c; x[j] = n.x[i]! + nx * q; z[j] = n.z[i]! + nz * q; suolo.punto(x[j]!, z[j]!, p); y[j] = p.h + (n.priorita ? 0.03 : 0.015); if (!n.priorita && p.prova < -0.8) dentro[j] = 1; if ((c === 0 || c === 4) && (p.laterale < 0.15 || p.prova < -0.25)) { if (c) dx_ = 0; else sx = 0; } }
-      if (vera) for (let c = 0; c < 5; c++) { o.col.push(f.r, f.g, f.b); o.corsia.push(w * (c / 2 - 1)); o.dati.push(w, n.priorita && !sterrata ? sx : 0, n.priorita && !sterrata ? dx_ : 0, sterrata); }
+      if (vera) for (let c = 0; c < 5; c++) { o.col.push(f.r, f.g, f.b); o.corsia.push(w * (c / 2 - 1), i * passo); const st = sg & 4 && !sterrata ? 1 : 0; o.dati.push(w, st * sx, st * dx_, sterrata ? 1 : -(sg & 3) * sx * dx_); }
       [-t - 3.1, -t - 2.5, -t - 1.1, -t, -w + 0.45, w - 0.45, t, t + 1.1, t + 2.5, t + 3.1].forEach((q, c) => {
         const j = r * M + c, vx = n.x[i]! + nx * q, vz = n.z[i]! + nz * q; suolo.punto(vx, vz, p); mx[j] = vx; mz[j] = vz; const oltre = Math.abs(q) - w; my[j] = c === 0 || c === M - 1 ? p.h - 0.4 : p.h + (oltre > 0 && p.bordo < oltre * 0.35 - 0.2 ? -0.3 : 0.01); if (vera) mg.bordo.push(p.carreggiata);
       });
@@ -32,7 +32,7 @@ export function* strade(pezzi: [Nastro, number][], lungo: number, suolo: Suolo, 
     griglia(x, y, z, 5, righe, a < i0, b > i1, o, 2.2, (r, c) => { const j = r * 5 + c; return !(dentro[j] && dentro[j + 1] && dentro[j + 5] && dentro[j + 6]); });
     griglia(mx, my, mz, M, righe, a < i0, b > i1, mg, 0, (_r, c) => c !== 4);
     if (!n.priorita) for (const i of [i0 === 0 ? 0 : -1, i1 === ult ? ult : -1]) { // un disco chiude i giunti tra strade laterali
-      if (i < 0 || suolo.punto(n.x[i]!, n.z[i]!, p).prova < 3) continue; const w = n.semi[i]!, base = lt.pos.length / 3, S = 14; for (let e = 0; e <= S; e++) { const q = e ? w : 0, vx = n.x[i]! + Math.cos((e / S) * 6.2832) * q, vz = n.z[i]! + Math.sin((e / S) * 6.2832) * q; lt.pos.push(vx, suolo.quota(vx, vz) + 0.012, vz); lt.nor.push(0, 1, 0); lt.col.push(f.r, f.g, f.b); lt.corsia.push(q); lt.dati.push(w, 0, 0, sterrata); if (e) lt.ix.push(base, base + (e % S) + 1, base + e); }
+      if (i < 0 || suolo.punto(n.x[i]!, n.z[i]!, p).prova < 3) continue; const w = n.semi[i]!, base = lt.pos.length / 3, S = 14; for (let e = 0; e <= S; e++) { const q = e ? w : 0, vx = n.x[i]! + Math.cos((e / S) * 6.2832) * q, vz = n.z[i]! + Math.sin((e / S) * 6.2832) * q; lt.pos.push(vx, suolo.quota(vx, vz) + 0.012, vz); lt.nor.push(0, 1, 0); lt.col.push(f.r, f.g, f.b); lt.corsia.push(q, 0); lt.dati.push(w, 0, 0, sterrata); if (e) lt.ix.push(base, base + (e % S) + 1, base + e); }
     }
     yield;
   }

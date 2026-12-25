@@ -9,8 +9,8 @@ type Massa = [x: number, y: number, z: number, raggio: number, schiaccia?: numbe
 const BIANCO = new THREE.Color(1, 1, 1), TRONCO = new THREE.Color(PALETTE.tronco);
 /** Le chiome hanno colore bianco (lo dà l'istanza) sfumato dal basso; il tronco compensa con un colore proprio marcato da `legno`. */
 function tinta(g: THREE.BufferGeometry, f: (y: number) => THREE.Color): THREE.BufferGeometry { const p = g.getAttribute('position'), a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) f(p.getY(i)).toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }
-function massa([x, y, z, r, s = 1]: Massa, dett: number, seme: number, scuro: number): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(r, dett), p = g.getAttribute('position'), n = g.getAttribute('normal');
+function massa([x, y, z, r, s = 1]: Massa, dett: number /* -1: ottaedro, per le piante basse e lontane */, seme: number, scuro: number): THREE.BufferGeometry {
+  const g = dett < 0 ? new THREE.OctahedronGeometry(r, 0) : new THREE.IcosahedronGeometry(r, dett), p = g.getAttribute('position'), n = g.getAttribute('normal');
   for (let i = 0; i < p.count; i++) { const a = p.getX(i) / r, b = p.getY(i) / r, c = p.getZ(i) / r, k = 1 + 0.09 * Math.sin(a * 5 + seme) * Math.cos(c * 4 + b * 3 + seme); p.setXYZ(i, a * r * k, b * r * k * s, c * r * k); n.setXYZ(i, a, b, c); }
   g.translate(x, y, z); const c = new THREE.Color(); return tinta(g, (h) => { const t = Math.min(1, Math.max(0, (h - y + r * s) / (2 * r * s))); return c.copy(BIANCO).multiplyScalar(scuro * (0.62 + 0.46 * t)); });
 }
@@ -30,7 +30,7 @@ const unisci = (l: THREE.BufferGeometry[]): THREE.BufferGeometry => mergeGeometr
 const QUERCIA: Massa[] = [[0, 0.68, 0, 0.23, 1.15], [0.17, 0.54, 0.06, 0.16], [-0.16, 0.56, -0.08, 0.17], [0.02, 0.52, -0.17, 0.14], [-0.03, 0.83, 0.04, 0.14]], ULIVO: Massa[] = [[0, 0.62, 0, 0.3, 0.8], [0.24, 0.52, 0.04, 0.2], [-0.2, 0.56, 0.12, 0.2]], CESPO: Massa[] = [[0, 0.4, 0, 0.46, 0.85], [0.42, 0.28, 0.1, 0.32, 0.85], [-0.34, 0.26, -0.2, 0.3, 0.8]], CIPRESSO: Massa[] = [[0, 0.52, 0, 0.115, 4], [0.03, 0.4, 0.03, 0.105, 2.9]], VITE: Massa[] = [[0, 0.68, 0, 0.3, 0.95], [0, 0.62, 0.36, 0.26, 0.95], [0, 0.62, -0.36, 0.26, 0.95]];
 /** Una geometria per specie e per livello di dettaglio: 0 vicino, 1 medio, 2 lontano. */
 export function specie(d: 0 | 1 | 2): Record<Albero['specie'], THREE.BufferGeometry> {
-  const chioma = (m: Massa[], n: number, dim: number, seme: number, base: THREE.BufferGeometry[]): THREE.BufferGeometry => { const masse = d === 2 ? m.slice(0, 2) : m, q = [...base, ...masse.map((x, i) => massa(x, d === 0 && m !== VITE ? 1 : 0, seme + i, d === 2 ? 0.95 : 0.78))]; if (d < 2) q.push(foglie(m, d ? n * 0.28 : n, d ? dim * 1.75 : dim, seme)); return unisci(q); };
+  const chioma = (m: Massa[], n: number, dim: number, seme: number, base: THREE.BufferGeometry[]): THREE.BufferGeometry => { const masse: Massa[] = d < 2 ? m : m === VITE ? [[0, 0.64, 0, 0.4, 0.85]] : m === CESPO ? [[0, 0.36, 0, 0.55, 0.75]] : m.slice(0, 2), q = [...base, ...masse.map((x, i) => massa(x, d === 0 && m !== VITE ? 1 : d === 2 && (m === VITE || m === CESPO) ? -1 : 0, seme + i, d === 2 ? 0.95 : 0.78))]; if (d < 2) q.push(foglie(m, d ? n * 0.28 : n, d ? dim * 1.75 : dim, seme)); return unisci(q); };
   return { latifoglia: chioma(QUERCIA, 340, 0.043, 7, [tronco(0.5, 0.032, d === 2 ? 3 : 6)]), cipresso: chioma(CIPRESSO, 90, 0.03, 21, [tronco(0.12, 0.022, 3)]), cespuglio: chioma(CESPO, 70, 0.1, 33, []), vite: chioma(VITE, d ? 0 : 34, 0.1, 44, d === 2 ? [] : [tronco(0.5, 0.035, 3)]), ulivo: chioma(ULIVO, 130, 0.05, 55, [tronco(0.42, 0.05, d === 2 ? 3 : 6)]) };
 }
 /** Ciuffo d'erba: otto lame, altezza unitaria. */
