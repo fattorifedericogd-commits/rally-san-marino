@@ -7,7 +7,8 @@ import { limita, morbido } from './mate';
 import type { Percorso } from './tappa';
 
 export type Superficie = Fondo | 'erba';
-export interface Punto { h: number; superficie: Superficie; /** distanza dal bordo della banchina, negativa sulla strada */ bordo: number; /** distanza dal bordo della carreggiata */ carreggiata: number }
+export interface Punto { h: number; superficie: Superficie; /** distanza dal bordo della banchina, negativa sulla strada */ bordo: number; /** distanza dal bordo della carreggiata */ carreggiata: number; /** come sopra, ma solo per la prova speciale o solo per le altre strade */ prova: number; laterale: number }
+export const nuovoPunto = (): Punto => ({ h: 0, superficie: 'erba', bordo: 0, carreggiata: 0, prova: 0, laterale: 0 });
 
 const CELLA = 16, PORTATA = 36, SCARPATA_MAX = 28, CAMPI = 13;
 const FONDI: Fondo[] = ['asfalto', 'pave', 'ghiaia', 'sterrato'];
@@ -66,9 +67,9 @@ export class Suolo {
 
   punto(x: number, z: number, out: Punto): Punto {
     const naturale = this.terreno.quota(x, z), c = this.candidati(x, z), q = this.seg, n = c.length;
-    out.h = naturale; out.superficie = 'erba'; out.bordo = PORTATA; out.carreggiata = PORTATA; if (!n) return out;
+    out.h = naturale; out.superficie = 'erba'; out.bordo = PORTATA; out.carreggiata = PORTATA; out.prova = PORTATA; out.laterale = PORTATA; if (!n) return out;
     if (this.d.length < n * 3) this.d = new Float64Array(n * 6);
-    const D = this.d; let minimo = PORTATA, prova = PORTATA, strada = PORTATA, fondo = -1, pf = -1;
+    const D = this.d; let minimo = PORTATA, prova = PORTATA, strada = PORTATA, sp = PORTATA, sl = PORTATA, fondo = -1, pf = -1;
     for (let i = 0; i < n; i++) {
       const o = c[i]! * CAMPI, ax = q[o]!, az = q[o + 2]!, ux = q[o + 3]! - ax, uz = q[o + 5]! - az, l = Math.sqrt(ux * ux + uz * uz) || 1e-6, dx = x - ax, dz = z - az;
       const lungo = (dx * ux + dz * uz) / l, lato = (ux * dz - uz * dx) / l, t = lungo <= 0 ? 0 : lungo >= l ? 1 : lungo / l, oltre = lungo < 0 ? -lungo : lungo > l ? lungo - l : 0, abs = Math.abs(lato);
@@ -79,16 +80,21 @@ export class Suolo {
       const e = centro - tot, w = centro - semi, pr = q[o + 12]!;
       if (e < minimo) minimo = e;
       if (pr && e < prova) prova = e;
-      if (w < strada) strada = w;
+      if (w < strada) strada = w; if (pr) { if (w < sp) sp = w; } else if (w < sl) sl = w;
       if (w < 0 && (pr > pf)) { pf = pr; fondo = q[o + 11]!; }
     }
     // La prova speciale comanda: dove passa, le strade laterali si adeguano alla sua quota.
     const altre = prova < PORTATA ? morbido(prova / 4) + 1e-6 : 1; let W = 0, H = 0;
     for (let i = 0; i < n; i++) { const d = D[i * 3]!, a = d * d + 0.25, w = (D[i * 3 + 2]! / (a * a)) * (q[c[i]! * CAMPI + 12] ? 1 : altre); W += w; H += w * D[i * 3 + 1]!; }
     const zs = H / W, salto = naturale - zs, larg = limita(3 + 2.2 * Math.abs(salto), 5, SCARPATA_MAX);
-    out.h = zs + salto * morbido(minimo / larg); out.bordo = minimo; out.carreggiata = strada; if (fondo >= 0) out.superficie = FONDI[fondo]!;
+    out.h = zs + salto * morbido(minimo / larg); out.bordo = minimo; out.carreggiata = strada; out.prova = sp; out.laterale = sl; if (fondo >= 0) out.superficie = FONDI[fondo]!;
     return out;
   }
-  private readonly tmp: Punto = { h: 0, superficie: 'erba', bordo: 0, carreggiata: 0 };
+  private readonly tmp: Punto = nuovoPunto();
+  /** Punto più vicino a (x, z) ad almeno `min` metri dalle banchine. */
+  fuori(x: number, z: number, min: number): [number, number] {
+    const p = this.tmp; for (let k = 0; k < 4; k++) { const b = this.punto(x, z, p).bordo; if (b >= min - 0.05) break; const gx = this.punto(x + 0.3, z, p).bordo - this.punto(x - 0.3, z, p).bordo, gz = this.punto(x, z + 0.3, p).bordo - this.punto(x, z - 0.3, p).bordo, l = Math.hypot(gx, gz) || 1; x += (gx / l) * (min - b); z += (gz / l) * (min - b); }
+    return [x, z];
+  }
   quota(x: number, z: number): number { return this.punto(x, z, this.tmp).h; }
 }

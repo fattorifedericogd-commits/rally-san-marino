@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Auto, DT, type Comandi, curvaGomma } from '../src/nucleo/auto';
 import { AUTO } from '../src/nucleo/configAuto';
 import { Ostacoli } from '../src/nucleo/ostacoli';
-import type { Superficie } from '../src/nucleo/suolo';
+import type { Punto, Superficie } from '../src/nucleo/suolo';
 
-const piano = (pend = 0, superficie: Superficie = 'asfalto') => ({ punto: (_x: number, z: number, o: { h: number; superficie: Superficie; bordo: number; carreggiata: number }) => { o.h = -z * pend; o.superficie = superficie; o.bordo = -1; o.carreggiata = -1; return o; } });
+const piano = (pend = 0, superficie: Superficie = 'asfalto') => ({ punto: (_x: number, z: number, o: Punto) => { o.h = -z * pend; o.superficie = superficie; o.bordo = -1; o.carreggiata = -1; return o; } });
 const N: Comandi = { gas: 0, freno: 0, sterzo: 0, mano: 0 };
 const corri = (a: Auto, s: number, k: Comandi | ((t: number) => Comandi)): void => { for (let t = 0; t < s; t += DT) a.passo(typeof k === 'function' ? k(t) : k); };
 const lancia = (a: Auto, v: number): void => { let t = 0; while (a.vAvanti < v && t < 40) { a.passo({ ...N, gas: 1 }); t += DT; } };

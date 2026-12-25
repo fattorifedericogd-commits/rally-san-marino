@@ -29,9 +29,18 @@ export const FONDI: Record<Superficie, ConfigFondo> = {
   pave: { picco: 0.88, slitta: 0.7, deriva: 0.15, scorrimento: 0.12, rotolamento: 0.018, bagnato: 0.62 },
   ghiaia: { picco: 0.68, slitta: 0.6, deriva: 0.28, scorrimento: 0.24, rotolamento: 0.03, bagnato: 0.88 },
   sterrato: { picco: 0.74, slitta: 0.65, deriva: 0.25, scorrimento: 0.21, rotolamento: 0.024, bagnato: 0.78 },
-  erba: { picco: 0.52, slitta: 0.45, deriva: 0.3, scorrimento: 0.26, rotolamento: 0.07, bagnato: 0.72 },
+  erba: { picco: 0.6, slitta: 0.54, deriva: 0.3, scorrimento: 0.26, rotolamento: 0.045, bagnato: 0.72 },
 };
 
 /** Aiuti alla guida, da 0 (spento) a 1. */
-export const AIUTI = { stabilita: 0.45, controsterzo: 0.6, antibloccaggio: true };
+export const AIUTI = {
+  stabilita: 0.45, controsterzo: 0.6, antibloccaggio: true,
+  /** limita il pattinamento fuori strada a bassa velocità */ trazione: 1,
+  /** quota della pendenza annullata sull'erba a bassa velocità, col gas premuto: permette di risalire le scarpate */ rientro: 0.9,
+};
+export type Livello = 'basso' | 'medio' | 'alto';
+/** Sensibilità scelta da chi gioca: rapidità della sterzata da tastiera, ampiezza massima e curva dello stick. */
+export const SENSIBILITA: Record<Livello, { rapidita: number; ampiezza: number; stick: number }> = {
+  basso: { rapidita: 0.6, ampiezza: 0.78, stick: 1.9 }, medio: { rapidita: 1, ampiezza: 1, stick: 1.4 }, alto: { rapidita: 1.55, ampiezza: 1.15, stick: 1.05 },
+};
 export const COMANDI = { /** velocità di sterzata della tastiera */ sterzo: 4.2, ritorno: 6, gas: 6, freno: 7 };

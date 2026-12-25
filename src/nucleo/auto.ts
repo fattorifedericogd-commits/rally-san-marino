@@ -5,8 +5,8 @@
  */
 import { AIUTI, FONDI, type ConfigAuto } from './configAuto';
 import { limita, tabella } from './mate';
-import type { Ostacoli } from './ostacoli';
-import type { Punto, Superficie } from './suolo';
+import type { Ostacoli, Paglia } from './ostacoli';
+import { nuovoPunto, type Punto, type Superficie } from './suolo';
 
 export const DT = 1 / 120;
 const G = 9.81, GIRI = 60 / (2 * Math.PI), INERZIA_RUOTA = 1;
@@ -28,14 +28,15 @@ export function curvaGomma(rho: number, picco: number, slitta: number): number {
   const e = (rho - 1) / 2.2; return slitta + (picco - slitta) / (1 + e * e);
 }
 
+/** massa di una balla di paglia, kg */ const PAGLIA = 60;
 export class Auto {
   p: V = [0, 0, 0]; v: V = [0, 0, 0]; w: V = [0, 0, 0]; q: [number, number, number, number] = [0, 0, 0, 1];
   pPrec: V = [0, 0, 0]; qPrec: [number, number, number, number] = [0, 0, 0, 1];
-  ruote: Ruota[] = []; marcia = 1; giri = 900; automatico = true; bagnato = 0; gas = 0;
+  ruote: Ruota[] = []; marcia = 1; giri = 900; automatico = true; bagnato = 0; gas = 0; /** moltiplica l'angolo di sterzo massimo */ ampiezza = 1;
   /** velocità lungo l'asse dell'auto (m/s), angolo di deriva (rad), ultimo urto (m/s) */ vAvanti = 0; deriva = 0; urto = 0; aria = 0;
   destra: V = [1, 0, 0]; alto: V = [0, 1, 0]; dietro: V = [0, 0, 1];
   private cambio = 0; private attesaRetro = 0; private fuoriGiri = 0; private pre: { su: boolean; giu: boolean } = { su: false, giu: false };
-  private t: Punto = { h: 0, superficie: 'erba', bordo: 0, carreggiata: 0 };
+  private t: Punto = nuovoPunto();
   readonly mozzo: number[]; readonly statico: number[]; readonly semiLung: number; readonly semiLarg: number;
   constructor(public cfg: ConfigAuto, private readonly suolo: Superficiale, private readonly ostacoli: Ostacoli | null = null) {
     const c = cfg; this.statico = [c.pesoAnt, c.pesoAnt, 1 - c.pesoAnt, 1 - c.pesoAnt].map((f) => (c.massa * G * f) / 2);
@@ -112,7 +113,7 @@ export class Auto {
 
     // --- sterzo: il fermo scende con la velocità, così la tastiera resta usabile; poi il controsterzo assistito
     const sup = FONDI[this.ruote[0]!.superficie], utile = (c.passo * G * 1.05) / Math.max(vl * vl, 1) + sup.deriva * 1.25, fermo = Math.min(c.sterzoMax, utile);
-    const segue = vl > 4 ? limita(this.deriva, -0.7, 0.7) * AIUTI.controsterzo * limita((vl - 4) / 6, 0, 1) : 0, sterzo = limita(limita(k.sterzo, -1, 1) * fermo + segue, -c.sterzoMax, c.sterzoMax);
+    const segue = vl > 4 ? limita(this.deriva, -0.7, 0.7) * AIUTI.controsterzo * limita((vl - 4) / 6, 0, 1) : 0, sterzo = limita(limita(k.sterzo, -1, 1) * this.ampiezza * fermo + segue, -c.sterzoMax, c.sterzoMax);
 
     // --- motore e cambio
     const motrici = c.trazione === 'anteriore' ? [0.5, 0.5, 0, 0] : c.trazione === 'posteriore' ? [0, 0, 0.5, 0.5] : [c.ripartizione / 2, c.ripartizione / 2, (1 - c.ripartizione) / 2, (1 - c.ripartizione) / 2];
@@ -141,6 +142,9 @@ export class Auto {
       a.forEach((i) => (Td[i]! -= t / a.length)); b.forEach((i) => (Td[i]! += t / b.length));
     };
     blocca([0], [1], c.bloccaggioAnt); blocca([2], [3], c.bloccaggioPost); if (c.trazione === 'integrale' && k.mano < 0.3) blocca([0, 1], [2, 3], c.bloccaggioCentro);
+    // aiuto alla trazione: sull'erba, da quasi fermi, la coppia non supera ciò che la gomma può scaricare
+    const lento = limita(1.6 - vel / 9, 0, 1);
+    for (let i = 0; i < 4; i++) { const ru = this.ruote[i]!; if (ru.superficie !== 'erba' || !AIUTI.trazione) continue; const m = c.aderenza * FONDI.erba.picco * ru.carico * c.raggio * 1.02; Td[i] = Td[i]! + (limita(Td[i]!, -m, m) - Td[i]!) * lento * AIUTI.trazione; }
     const inerzia = INERZIA_RUOTA + (frizione || folle ? 0 : (c.inerziaMotore * R * R) / attive);
 
     // --- gomme
@@ -166,13 +170,17 @@ export class Auto {
     }
 
     // --- aria, stabilità, carrozzeria
+    const inErba = this.ruote.filter((q) => q.aTerra && q.superficie === 'erba').length / 4;
+    if (inErba && gas > 0.1) { // risalita delle scarpate: annulla parte del peso lungo il pendio
+      let nx = 0, nz = 0, ny = 0; for (const q of this.ruote) { nx += q.nx; ny += q.ny; nz += q.nz; } const l = Math.hypot(nx, ny, nz), q = c.massa * G * (ny / l) * AIUTI.rientro * inErba * lento * gas; F[0] -= (nx / l) * q; F[2] -= (nz / l) * q; F[1] += (Math.hypot(nx, nz) ** 2 / (l * ny)) * q;
+    }
     for (let i = 0; i < 3; i++) F[i]! -= c.resistenzaAria * vel * this.v[i]!;
     const imb = dot(this.w, u), cresce = imb * this.deriva < 0, troppa = Math.abs(this.deriva) - (sup.deriva + 0.17);
     if (aTerra && vl > 4) { const m = -c.inerzia[1] * imb * AIUTI.stabilita * (0.5 + (cresce && troppa > 0 ? 9 * Math.min(1, troppa / 0.3) : 0)); T[0] += u[0] * m; T[1] += u[1] * m; T[2] += u[2] * m; }
     if (!aTerra) for (let i = 0; i < 3; i++) T[i]! -= this.w[i]! * c.inerzia[0] * 0.6;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [-0.2, 0.75]) {
       const r = this.mondo([sx * this.semiLarg * (y > 0 ? 0.75 : 1), y, sz * this.semiLung * (y > 0 ? 0.45 : 1)]), x = this.p[0] + r[0], z = this.p[2] + r[2], pen = this.suolo.punto(x, z, this.t).h - this.p[1] - r[1]; if (pen <= 0) continue;
-      const a = vec(this.w, r), vp: V = [this.v[0] + a[0], this.v[1] + a[1], this.v[2] + a[2]], N = Math.max(0, pen * 60000 - vp[1] * 4000), vo = Math.hypot(vp[0], vp[2]) || 1, at_ = Math.min(0.45 * N, vo * c.massa * 0.1 / DT);
+      const a = vec(this.w, r), vp: V = [this.v[0] + a[0], this.v[1] + a[1], this.v[2] + a[2]], N = Math.max(0, pen * 60000 - vp[1] * 4000), vo = Math.hypot(vp[0], vp[2]) || 1, at_ = Math.min((inErba ? 0.12 : 0.35) * N, vo * c.massa * 0.1 / DT);
       spingi([(-vp[0] / vo) * at_, N, (-vp[2] / vo) * at_], r);
     }
 
@@ -190,20 +198,23 @@ export class Auto {
   private urti(): void {
     if (!this.ostacoli) return; const c = this.cfg, f = norma([-this.dietro[0], 0, -this.dietro[2]]), d: V = [-f[2], 0, f[0]], A = this.semiLung, B = this.semiLarg;
     // nx, nz: dal punto di contatto verso l'auto
-    const colpisci = (px: number, pz: number, nx: number, nz: number, pen: number): void => {
+    const colpisci = (px: number, pz: number, nx: number, nz: number, pen: number, paglia?: Paglia): void => {
+      if (paglia) { // 60 kg che partono: l'auto rallenta un poco, non si ferma
+        const vx = this.v[0], vz = this.v[2], j = (Math.max(0, -(vx * nx + vz * nz)) * 1.2) / (1 / c.massa + 1 / PAGLIA); this.v[0] += (nx * j) / c.massa; this.v[2] += (nz * j) / c.massa; this.w[1] += (((pz - this.p[2]) * nx - (px - this.p[0]) * nz) * j) / c.inerzia[1]; paglia.via = true; paglia.vx = vx * 0.5 - (nx * j) / PAGLIA * 0.6; paglia.vz = vz * 0.5 - (nz * j) / PAGLIA * 0.6; return;
+      }
       this.p[0] += nx * pen; this.p[2] += nz * pen; const rx = px - this.p[0], rz = pz - this.p[2], wy = this.w[1], vx = this.v[0] + wy * rz, vz = this.v[2] - wy * rx, vn = vx * nx + vz * nz; if (vn >= 0) return;
       const K = (ax: number, az: number): number => 1 / c.massa + (rz * ax - rx * az) ** 2 / c.inerzia[1], j = (-1.25 * vn) / K(nx, nz), tx = -nz, tz = nx, vt = vx * tx + vz * tz, jt = limita(-vt / K(tx, tz), -0.3 * j, 0.3 * j), ix = nx * j + tx * jt, iz = nz * j + tz * jt;
       this.v[0] += ix / c.massa; this.v[2] += iz / c.massa; this.w[1] += (rz * ix - rx * iz) / c.inerzia[1]; this.urto = Math.max(this.urto, -vn);
     };
     this.ostacoli.attorno(this.p[0], this.p[2], A + 1, (o) => {
       if (this.p[1] > o.y1 + 0.5 || this.p[1] < o.y0 - 1.5) return;
-      const cerchio = (x: number, z: number, r: number): void => {
+      const cerchio = (x: number, z: number, r: number, paglia?: Paglia): void => {
         const dx = x - this.p[0], dz = z - this.p[2], a = dx * f[0] + dz * f[2], b = dx * d[0] + dz * d[2], ca = limita(a, -A, A), cb = limita(b, -B, B); let ea = ca - a, eb = cb - b, l = Math.hypot(ea, eb);
         if (l >= r) return; let pen = r - l, qa = ca, qb = cb;
         if (l < 1e-6) { const sa = A - Math.abs(a), sb = B - Math.abs(b); if (sa < sb) { ea = -Math.sign(a) || -1; eb = 0; pen = sa + r; qa = Math.sign(a) * A; } else { ea = 0; eb = -Math.sign(b) || -1; pen = sb + r; qb = Math.sign(b) * B; } l = 1; }
-        ea /= l; eb /= l; colpisci(this.p[0] + f[0] * qa + d[0] * qb, this.p[2] + f[2] * qa + d[2] * qb, f[0] * ea + d[0] * eb, f[2] * ea + d[2] * eb, pen);
+        ea /= l; eb /= l; colpisci(this.p[0] + f[0] * qa + d[0] * qb, this.p[2] + f[2] * qa + d[2] * qb, f[0] * ea + d[0] * eb, f[2] * ea + d[2] * eb, pen, paglia);
       };
-      if (o.tipo === 'tronco') { cerchio(o.x, o.z, o.r); return; }
+      if (o.tipo === 'tronco') { if (!o.paglia?.via) cerchio(o.x, o.z, o.r, o.paglia); return; }
       const ux = o.bx - o.ax, uz = o.bz - o.az, l = Math.hypot(ux, uz) || 1; let nx = -uz / l, nz = ux / l; if ((this.p[0] - o.ax) * nx + (this.p[2] - o.az) * nz < 0) { nx = -nx; nz = -nz; }
       for (const s of [-1, 1]) for (const t of [-1, 1]) {
         const x = this.p[0] + f[0] * A * s + d[0] * B * t, z = this.p[2] + f[2] * A * s + d[2] * B * t, dist = (x - o.ax) * nx + (z - o.az) * nz, u = ((x - o.ax) * ux + (z - o.az) * uz) / l;

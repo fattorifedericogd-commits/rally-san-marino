@@ -1,5 +1,6 @@
 /** Ostacoli solidi visti in pianta: tronchi (cerchi) e pareti (segmenti), con quota di base e altezza. */
-export interface Tronco { tipo: 'tronco'; x: number; z: number; r: number; y0: number; y1: number }
+export interface Tronco { tipo: 'tronco'; x: number; z: number; r: number; y0: number; y1: number; /** balla di paglia: cede e vola via con questa velocità */ paglia?: Paglia }
+export interface Paglia { via: boolean; vx: number; vz: number }
 export interface Parete { tipo: 'parete'; ax: number; az: number; bx: number; bz: number; y0: number; y1: number }
 export type Ostacolo = Tronco | Parete;
 const C = 12;

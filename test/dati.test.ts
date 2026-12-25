@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { Auto, DT } from '../src/nucleo/auto';
 import { AUTO } from '../src/nucleo/configAuto';
 import { Pilota } from '../src/nucleo/pilota';
-import { Suolo, type Punto } from '../src/nucleo/suolo';
+import { nuovoPunto, Suolo, type Punto } from '../src/nucleo/suolo';
 import { Percorso, impronta, passiTappa, validaTappa } from '../src/nucleo/tappa';
 import { dati } from './aiuto';
-const P = (): Punto => ({ h: 0, superficie: 'erba', bordo: 0, carreggiata: 0 });
+const P = (): Punto => (nuovoPunto());
 
 describe('tappe', () => {
   it('le prove ufficiali sono valide e misurano quanto calcolato dagli strumenti', async () => {
