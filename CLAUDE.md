@@ -1,0 +1,44 @@
+# Titano Rally
+
+Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titolo provvisorio. Testi e codice in italiano.
+
+## Regole del progetto
+- Mai inventare strade, rilievi o quote. Dato mancante o incerto: scriverlo in `docs/dati.md`.
+- Stile ispirato ad art of rally, nessun contenuto copiato: modelli, livree, interfaccia, audio, nome e logo originali. Niente nomi o loghi di manifestazioni reali.
+- Si procede per fasi. A fine fase: verifica dei criteri, commit, push, richiesta di unione, riepilogo, poi stop fino al via libera di Federico.
+- Un criterio è superato solo se misurato.
+- Titoli in italiano con la maiuscola solo sulla prima parola.
+
+## Stato
+- Fase 1 (dati): completata, in attesa del via libera. Fase 2 (guida su "I Laghi"): da iniziare.
+
+## Decisioni
+- **Dispositivi**: solo computer, tastiera e gamepad. Su telefono un avviso.
+- **Pubblicazione**: GitHub Pages da `main`, aggiornato quando Federico approva la richiesta di unione. Da configurare nella fase 2, quando esiste qualcosa di giocabile.
+- **Logo e interfaccia**: progettati da Claude.
+- **Atmosfera principale** (fase 3): autunno al tramonto.
+- **Quote**: TINITALY 1.1, motivazione in `docs/dati.md`.
+- **Strumenti dati in Python**: rasterio, pyproj, shapely e scipy non hanno equivalenti maturi in TypeScript. Il gioco resta in TypeScript strict, Vite, Three.js.
+
+## Comandi
+```
+pip install -r strumenti/requirements.txt
+cd strumenti
+python3 scarica.py             # dati-grezzi/ (non versionati)
+python3 grafo.py               # grafo stradale
+python3 prove.py               # prove speciali
+python3 territorio.py          # terreno, edifici, suolo
+python3 verifica_pendenze.py   # esce con 1 se una salita non rientra (oggi: 3 su 4)
+python3 confronta_quote.py     # TINITALY contro Terrarium
+python3 mappe.py               # docs/mappe/*.png
+python3 -m pytest -q
+```
+Ogni nuova esecuzione di `grafo.py` rinumera gli archi: rieseguire sempre `prove.py`.
+
+## Formato dei dati (`public/dati/`)
+- Coordinate locali: x est, y nord, z quota, metri, EPSG:32633 meno `origine`.
+- `grafo.json`: `nodi` [x,y,z] in cm; `archi` con da, a, n (numero di segmenti), nome (indice in `nomi`, -1 se assente), classe, larghezza, banchina, fondo, senso, ponte, galleria, livello.
+- `grafo.bin`: int16 dx,dy,dz in cm rispetto al campione precedente, archi in sequenza a partire dal nodo `da`.
+- `prove.json`: per ogni prova `archi` = [indice, verso ±1].
+- `terreno.bin`: uint16 in decimetri, griglia 10 m, righe da sud a nord; dimensioni in `territorio.json`.
+- `territorio.json`: confine, suolo, linee, punti, in decimetri. `edifici.json`: [altezza dm (0 = sconosciuta), tipo, anello esterno, anelli interni…].

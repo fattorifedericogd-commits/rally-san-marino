@@ -1,0 +1,33 @@
+{
+  "area": { "sud": 43.87, "ovest": 12.38, "nord": 44.01, "est": 12.54 },
+  "crs_locale": "EPSG:32633",
+  "passo_campioni_m": 3.0,
+  "scostamento_max_m": 1.5,
+  "planimetria": { "onda_taglio_m": 18 },
+  "altimetria": { "sigma_dem_m": 2.0, "sigma_orizzontale_m": 8, "correlazione_errore_m": 40, "sigma_pendenza": 0.08, "correlazione_pendenza_m": 80, "huber_sigma": 2, "rampa_ponte_m": 12 },
+  "pendenza_trasversale": { "max": 0.06, "raggio_pieno_m": 60 },
+  "nota_larghezze": "Stime usate solo dove OSM non ha width. banchina = larghezza per lato.",
+  "classi": {
+    "motorway":      { "larghezza": 9.0, "banchina": 1.5, "fondo": "asfalto" },
+    "trunk":         { "larghezza": 9.0, "banchina": 1.25, "fondo": "asfalto" },
+    "primary":       { "larghezza": 8.0, "banchina": 1.0, "fondo": "asfalto" },
+    "primary_link":  { "larghezza": 5.0, "banchina": 0.75, "fondo": "asfalto" },
+    "secondary":     { "larghezza": 6.8, "banchina": 0.75, "fondo": "asfalto" },
+    "secondary_link":{ "larghezza": 5.0, "banchina": 0.5, "fondo": "asfalto" },
+    "tertiary":      { "larghezza": 5.8, "banchina": 0.5, "fondo": "asfalto" },
+    "tertiary_link": { "larghezza": 4.5, "banchina": 0.5, "fondo": "asfalto" },
+    "unclassified":  { "larghezza": 4.5, "banchina": 0.4, "fondo": "asfalto" },
+    "residential":   { "larghezza": 5.0, "banchina": 0.4, "fondo": "asfalto" },
+    "living_street": { "larghezza": 4.5, "banchina": 0.3, "fondo": "asfalto" },
+    "pedestrian":    { "larghezza": 4.0, "banchina": 0.0, "fondo": "pave" },
+    "service":       { "larghezza": 4.0, "banchina": 0.3, "fondo": "asfalto" },
+    "track":         { "larghezza": 3.2, "banchina": 0.3, "fondo": "sterrato" }
+  },
+  "service_esclusi": ["driveway", "parking_aisle", "drive-through", "emergency_access"],
+  "fondi": {
+    "asfalto": ["asphalt", "paved", "concrete", "concrete:plates", "concrete:lanes", "chipseal", "metal", "wood"],
+    "pave": ["sett", "paving_stones", "cobblestone", "unhewn_cobblestone", "cobblestone:flattened", "bricks", "stone"],
+    "ghiaia": ["gravel", "fine_gravel", "pebblestone"],
+    "sterrato": ["unpaved", "compacted", "dirt", "ground", "earth", "mud", "grass", "sand", "rock", "grass_paver"]
+  }
+}

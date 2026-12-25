@@ -1,0 +1,56 @@
+"""Test sui dati elaborati (non richiedono dati-grezzi, salvo dove indicato)."""
+import json
+import numpy as np, pytest
+from comune import GREZZI, Grafo, USCITA, normalizza, progressiva, terrarium_rgb
+
+@pytest.fixture(scope="module")
+def g(): return Grafo()
+
+def test_decodifica_terrarium():
+    assert terrarium_rgb(128, 0, 0) == 0
+    assert terrarium_rgb(130, 227, 0) == 739
+    assert terrarium_rgb(127, 255, 128) == -0.5
+
+def test_nomi():
+    assert normalizza("Strada Ca' Barigone") == normalizza("strada ca’ barigone") and normalizza("Nicolò") == "nicolo"
+
+def test_continuita_archi_e_quote_agli_incroci(g):
+    """Ogni arco finisce esattamente (1 cm) nel suo incrocio, anche in quota."""
+    e = [np.abs(p[-1] - g.nodi[a["a"]]).max() for p, a in zip(g.punti, g.archi)]
+    assert max(e) < .011
+
+def test_passo_e_valori(g):
+    for p in g.punti:
+        assert np.isfinite(p).all() and np.hypot(*np.diff(p[:, :2], axis=0).T).max() < 5.5
+
+def test_rete_connessa(g):
+    visti, pila = {0}, [g.archi[int(g.lung.argmax())]["da"]]; visti = set(pila)
+    while pila:
+        for _, m, _ in g.adj[pila.pop()]:
+            if m not in visti: visti.add(m); pila.append(m)
+    assert sum(l for l, a in zip(g.lung, g.archi) if a["da"] in visti) / g.lung.sum() > .95
+
+def test_prove_continue(g):
+    P = json.loads((USCITA / "prove.json").read_text()); assert len(P) == 6
+    for s in P:
+        n = None
+        for k, v in s["archi"]:
+            a = g.archi[k]; i, f = (a["da"], a["a"]) if v == 1 else (a["a"], a["da"]); assert n in (None, i), s["nome"]; n = f
+        l = g.linea(s["archi"]); d = np.diff(l, axis=0); assert np.hypot(d[:, 0], d[:, 1]).max() < 5.5
+        assert abs(progressiva(l)[-1] - s["lunghezza"]) < 1
+        x = np.arange(0, s["lunghezza"], 20); assert np.abs(np.diff(np.interp(x, progressiva(l), l[:, 2]))).max() / 20 < .30, s["nome"]
+
+def test_vetta_titano():
+    m = json.loads((USCITA / "territorio.json").read_text())["terreno"]
+    z = np.fromfile(USCITA / "terreno.bin", "<u2").reshape(m["righe"], m["colonne"]) / 10
+    x, y = -720, -880                                 # cresta del Titano, riferimento locale
+    j, i = (x - m["x0"]) // 10, (y - m["y0"]) // 10
+    assert abs(z[i - 90:i + 90, j - 90:j + 90].max() - 739) < 8
+
+@pytest.mark.skipif(not (GREZZI / "osm/strade.json").exists(), reason="servono i dati grezzi")
+def test_scostamento_da_osm(g):
+    from shapely import LineString, STRtree, points, distance
+    from grafo import carica
+    way = {w["id"]: LineString(w["xy"]) for w in carica()[1]}
+    s = [distance(points(p[:, :2]), way[a["way"]]).max() for p, a in zip(g.punti, g.archi)]
+    assert max(s) <= 1.52

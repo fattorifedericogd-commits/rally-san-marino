@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dati-grezzi/
+__pycache__/
+.pytest_cache/
+.venv/
