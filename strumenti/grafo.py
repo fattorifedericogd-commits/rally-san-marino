@@ -3,7 +3,7 @@
 Planimetria e quote si risolvono con due sistemi ai minimi quadrati sull'INTERA rete: i campioni
 agli incroci sono incognite condivise, quindi quote e posizioni coincidono per costruzione.
 """
-import collections, json, math, re
+import collections, hashlib, json, math, re
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import spsolve
@@ -186,6 +186,10 @@ def carica():
             e["xy"] = proietta([q["lon"] for q in e["geometry"]], [q["lat"] for q in e["geometry"]]); e["att"] = attributi(e["tags"]); W.append(e)
     return d, W
 
+def identificativo(way, a, b):
+    """Id stabile del tratto: dipende solo dagli id OSM di way e incroci, non dall'ordine nel file."""
+    return np.base_repr(int(hashlib.sha1(f"{way}:{a}:{b}".encode()).hexdigest()[:10], 16), 36).lower().zfill(8)
+
 def main():
     d, W = carica(); archi = spezza(W)
     nodi, p, idx, arco, T = geometria(archi)
@@ -194,7 +198,8 @@ def main():
     for (a, b, _, w), v in zip(archi, idx):
         nome = w["tags"].get("name"); i = nomi.setdefault(nome, len(nomi)) if nome else -1
         bin_.append(np.diff(q[v], axis=0)); t = w["att"]
-        ea.append(dict(da=nodi[a], a=nodi[b], n=len(v) - 1, way=w["id"], nome=i, **{k: (int(x) if isinstance(x, bool) else x) for k, x in t.items()}))
+        ea.append(dict(id=identificativo(w["id"], a, b), da=nodi[a], a=nodi[b], n=len(v) - 1, way=w["id"], nome=i, **{k: (int(x) if isinstance(x, bool) else x) for k, x in t.items()}))
+    assert len({a['id'] for a in ea}) == len(ea), 'id dei tratti non univoci'
     B = np.vstack(bin_); assert np.abs(B).max() < 32768
     USCITA.mkdir(parents=True, exist_ok=True); B.astype("<i2").tofile(USCITA / "grafo.bin")
     (USCITA / "grafo.json").write_text(json.dumps(dict(crs=CFG["crs_locale"], origine=ORIGINE, osm=d.get("data") or d["osm3s"]["timestamp_osm_base"],

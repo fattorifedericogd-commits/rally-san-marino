@@ -36,7 +36,7 @@ def mappa_pendenze(g, t, h, ext):
 def mappe_prove(g, t, h, ext):
     P = json.loads((USCITA / "prove.json").read_text()); f, A = plt.subplots(4, 3, figsize=(27, 27), gridspec_kw=dict(height_ratios=[3, 1, 3, 1]))
     for i, s in enumerate(P):
-        ax, ap = A[i // 3 * 2, i % 3], A[i // 3 * 2 + 1, i % 3]; ks = [k for k, _ in s["archi"]]; l = g.linea(s["archi"]); d = progressiva(l)
+        ax, ap = A[i // 3 * 2, i % 3], A[i // 3 * 2 + 1, i % 3]; passi = g.passi(s); ks = [k for k, _ in passi]; l = g.linea(passi); d = progressiva(l)
         c = (l.min(0) + l.max(0))[:2] / 2; r = max((l.max(0) - l.min(0))[:2].max() / 2 + 200, 700); ax.imshow(h, cmap="gray", extent=ext, origin="lower", alpha=.3, vmin=0, vmax=1)
         for k, p in enumerate(g.punti):
             if (np.abs(p[0, :2] - c) < r * 1.2).all(): ax.plot(p[:, 0], p[:, 1], color="#888", lw=.7)

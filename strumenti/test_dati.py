@@ -33,12 +33,16 @@ def test_rete_connessa(g):
 def test_prove_continue(g):
     P = json.loads((USCITA / "prove.json").read_text()); assert len(P) == 6
     for s in P:
-        n = None
-        for k, v in s["archi"]:
+        n = None; passi = g.passi(s)
+        for k, v in passi:
             a = g.archi[k]; i, f = (a["da"], a["a"]) if v == 1 else (a["a"], a["da"]); assert n in (None, i), s["nome"]; n = f
-        l = g.linea(s["archi"]); d = np.diff(l, axis=0); assert np.hypot(d[:, 0], d[:, 1]).max() < 5.5
-        assert abs(progressiva(l)[-1] - s["lunghezza"]) < 1
-        x = np.arange(0, s["lunghezza"], 20); assert np.abs(np.diff(np.interp(x, progressiva(l), l[:, 2]))).max() / 20 < .30, s["nome"]
+        l = g.linea(passi); d = np.diff(l, axis=0); assert np.hypot(d[:, 0], d[:, 1]).max() < 5.5
+        x = np.arange(0, progressiva(l)[-1], 20); assert np.abs(np.diff(np.interp(x, progressiva(l), l[:, 2]))).max() / 20 < .30, s["nome"]
+
+def test_id_stabili(g):
+    """Gli id non dipendono dalla numerazione: ricalcolabili da way e incroci OSM."""
+    from grafo import identificativo
+    assert len(g.per_id) == len(g.archi) and identificativo(1, 2, 3) == identificativo(1, 2, 3) != identificativo(1, 3, 2)
 
 def test_vetta_titano():
     m = json.loads((USCITA / "territorio.json").read_text())["terreno"]

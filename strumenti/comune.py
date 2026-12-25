@@ -82,7 +82,12 @@ class Grafo:
         self.adj = [[] for _ in self.nodi]
         for k, a in enumerate(self.archi):
             self.adj[a["da"]].append((k, a["a"], 1)); self.adj[a["a"]].append((k, a["da"], -1))
+        self.per_id = {a["id"]: k for k, a in enumerate(self.archi)}
         self.nomi = [normalizza(g["nomi"][a["nome"]]) if a["nome"] >= 0 else "" for a in self.archi]
+
+    def passi(self, tappa):
+        """Da tappa (id stabili) a [(indice arco, verso)], ripetendo gli anelli."""
+        return [(self.per_id[i], v) for i, v in tappa["percorso"]] * tappa["giri"]
 
     def linea(self, passi):
         """Concatena [(arco, verso)] in un'unica polilinea 3D."""

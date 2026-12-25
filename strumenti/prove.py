@@ -1,4 +1,4 @@
-"""Traccia le prove speciali sul grafo e scrive public/dati/prove.json."""
+"""Traccia le prove ufficiali sul grafo e le scrive in public/dati/prove.json nel formato comune delle tappe (docs/tappe.md)."""
 import json
 import numpy as np
 from comune import Grafo, RADICE, USCITA, normalizza, progressiva
@@ -31,7 +31,9 @@ def main():
         manca = [y for y in s["strade"] if not {normalizza(x) for x in ([y] if isinstance(y, str) else y)} & noti]
         perc = {g.nomi[k] for k, _ in P}; lat = [y for y in s["strade"] if y not in manca and not {normalizza(x) for x in ([y] if isinstance(y, str) else y)} & perc]
         note.append(f"- **{s['nome']}**: {' → '.join(f'{n} {v:.0f} m' for n, v in sintesi(g, P).items())}. Assenti in OSM: {manca or 'nessuna'}. In elenco ma non percorse: {lat or 'nessuna'}. {s['nota']}")
-        out.append(dict(id=s["id"], nome=s["nome"], lunghezza=round(float(t[-1]), 1), archi=[[int(k), int(v)] for k, v in P]))
+        out.append(dict(formato=1, id=s["id"], nome=s["nome"], origine="ufficiale", tipo="tratta", giri=1,
+                        punti=[s["inizio"], s["fine"]], percorso=[[g.archi[k]["id"], int(v)] for k, v in P],
+                        ambiente=dict(ora="tramonto", meteo="sereno", stagione="autunno")))
     print("\n" + "\n".join(note)); (USCITA / "prove.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
 
 if __name__ == "__main__": main()
