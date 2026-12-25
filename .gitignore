@@ -4,4 +4,4 @@ dati-grezzi/
 __pycache__/
 .pytest_cache/
 .venv/
-schermate/
+/schermate/
