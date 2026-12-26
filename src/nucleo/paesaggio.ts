@@ -28,6 +28,11 @@ export class UsoSuolo {
     }
     let i = 0, pieno = false; for (const n of d.piazzali) { if (pieno) for (let k = i; k < i + n; k++) { m[k * 2] = USO.piazzale; m[k * 2 + 1] = 0; } i += n; if (n !== 65535) pieno = !pieno; }
     if (i !== w * h) throw new Error('piazzali.bin non corrisponde alla mappa del suolo');
+    // file di auto in sosta: almeno tre vicine entro 7 m vogliono dire parcheggio pavimentato, anche dove l'ortofoto era in ombra
+    const soste = d.dettagli.auto ?? [], griglia = new Map<number, number[]>(), nodo = (x: number, y: number): number => Math.floor(x / 70) * 100003 + Math.floor(y / 70); soste.forEach(([x, y], j) => { const k = nodo(x, y), v = griglia.get(k); if (v) v.push(j); else griglia.set(k, [j]); });
+    for (const [x, y, g] of soste) { let n = -1; for (const a of [-70, 0, 70]) for (const b of [-70, 0, 70]) for (const j of griglia.get(nodo(x + a, y + b)) ?? []) if (Math.hypot(soste[j]![0] - x, soste[j]![1] - y) < 70) n++; if (n < 3) continue; const ux = Math.cos((g * Math.PI) / 180), uy = Math.sin((g * Math.PI) / 180); for (const t of [-3, 0, 3]) { const c = Math.floor((x / 10 + ux * t - l.x0) / C), r = Math.floor((-(y / 10 + uy * t) - l.z0) / C), o = (r * w + c) * 2; if (c >= 0 && r >= 0 && c < w && r < h && m[o] !== USO.acqua) m[o] = USO.piazzale; } }
+    // centro storico: fra le case il suolo è lastricato
+    const mura = involucro(d.territorio.linee); for (let r = Math.floor((100 - l.z0) / C); r < (650 - l.z0) / C; r++) for (let c = Math.floor((-1300 - l.x0) / C); c < (-820 - l.x0) / C; c++) { const o = (r * w + c) * 2; if ((m[o] === USO.abitato || m[o] === USO.prato) && dentro(mura, l.x0 + (c + 0.5) * C, l.z0 + (r + 0.5) * C)) m[o] = USO.piazzale; }
   }
   pavimento = (x: number, z: number): boolean => this.in(x, z) === USO.piazzale;
   private cella(x: number, z: number): number { const c = Math.floor((x - this.x0) / UsoSuolo.CELLA), r = Math.floor((z - this.z0) / UsoSuolo.CELLA); return c < 0 || r < 0 || c >= this.colonne || r >= this.righe ? -1 : (r * this.colonne + c) * 2; }
@@ -37,14 +42,36 @@ export class UsoSuolo {
 
 export interface Albero { x: number; y: number; z: number; alto: number; specie: 'latifoglia' | 'cipresso' | 'cespuglio' | 'vite' | 'ulivo'; tinta: number; giro: number }
 export interface Muro { tipo: 'muro' | 'guardrail' | 'recinto'; alto: number; /** x, y, z alternati */ punti: number[] }
-export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[] }
+export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[]; /** centro storico: muri in conci di arenaria */ pietra?: boolean; /** ha un modello proprio al posto di quello generato */ modello?: 'porta' | 'palazzo' | 'basilica' }
 export interface Contenuto { alberi: Albero[]; case: Casa[]; muri: Muro[] }
 const ALTEZZE: Record<string, [Muro['tipo'], number]> = { 'barrier=wall': ['muro', 1.1], 'barrier=retaining_wall': ['muro', 1.6], 'barrier=city_wall': ['muro', 4], 'barrier=guard_rail': ['guardrail', 0.75], 'barrier=fence': ['recinto', 1.1], 'barrier=handrail': ['recinto', 1] };
 
+/** Porta San Francesco: pianta originale OSM, che coincide con ortofoto e passaggio pedonale; l'allineamento automatico l'aveva spostata di circa 7 m. */
+export const PORTA = { x: -1076.3, z: 498, ax: 0.853, az: -0.522, semi: 4.3, arco: 1.55 };
+/** Vero sulla pianta della porta: il tratto di mura lì è la porta stessa. */
+export const varco = (x: number, z: number): boolean => { const u = (x - PORTA.x) * PORTA.ax + (z - PORTA.z) * PORTA.az, v = -(x - PORTA.x) * PORTA.az + (z - PORTA.z) * PORTA.ax; return u > -7 && u < 6 && Math.abs(v) < 6.5; };
+const MONUMENTI: [NonNullable<Casa['modello']>, number, number][] = [['porta', -1075.1, 504.3], ['palazzo', -1110.8, 339.5], ['basilica', -1096.3, 272.3]];
+/** Involucro convesso delle mura di Città: dentro, gli edifici sono in pietra a vista. */
+function involucro(l: Dati['territorio']['linee']): number[] {
+  const q: [number, number][] = []; for (const [t, , p] of l) if (t === 'barrier=city_wall') for (let i = 0; i < p.length; i += 2) { const x = p[i]! / 10, z = -p[i + 1]! / 10; if (Math.hypot(x + 1060, z - 380) < 420) q.push([x, z]); }
+  q.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const giro = (l_: [number, number][]): [number, number][] => { const o: [number, number][] = []; for (const c of l_) { while (o.length > 1) { const a = o[o.length - 2]!, b = o[o.length - 1]!; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) break; o.pop(); } o.push(c); } o.pop(); return o; }; return [...giro(q), ...giro([...q].reverse())].flat();
+}
+const dentro = (p: number[], x: number, z: number): boolean => { let d = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1]! > z !== p[j + 1]! > z && x < p[i]! + ((z - p[i + 1]!) / (p[j + 1]! - p[i + 1]!)) * (p[j]! - p[i]!)) d = !d; return d; };
+/** Pilastri di una tettoia: un metro all'interno degli spigoli, al massimo sei. */
+export function pilastri(p: number[]): [number, number][] {
+  const n = p.length / 2; let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += p[i * 2]! / n; cz += p[i * 2 + 1]! / n; } const o: [number, number][] = [];
+  for (let i = 0; i < n; i += Math.max(1, Math.ceil(n / 6))) { const x = p[i * 2]!, z = p[i * 2 + 1]!, l = Math.hypot(cx - x, cz - z) || 1, t = Math.min(0.4, 1 / l); o.push([x + (cx - x) * t, z + (cz - z) * t]); } return o;
+}
 /** Contenuto di ogni settore: elementi rilevati da OSM più la vegetazione generata dentro i poligoni OSM. */
 export class Paesaggio {
   private readonly case = new Map<string, Edificio[]>(); private readonly punti = new Map<string, [number, number, Albero['specie']][]>(); private readonly linee = new Map<string, [Muro['tipo'], number, number[]][]>();
+  private readonly mura: number[];
+  private casa(e: Edificio): Casa {
+    const k = casa(e, this.suolo), a = e[2] as number[], m = MONUMENTI.find(([, x, z]) => Math.abs(x - a[0]! / 10) < 0.3 && Math.abs(z + a[1]! / 10) < 0.3); if (dentro(this.mura, k.pianta[0]!, k.pianta[1]!)) k.pietra = true; if (!m) return k; k.modello = m[0]; k.pietra = true;
+    if (m[0] === 'porta') { k.base = this.suolo.quota(PORTA.x, PORTA.z) - 2; k.alto = 13; k.pianta = []; } else k.alto = m[0] === 'palazzo' ? 24 : Math.max(k.alto, 14); return k;
+  }
   constructor(private readonly dati: Dati, readonly uso: UsoSuolo, private readonly suolo: Suolo, readonly lato: number) {
+    this.mura = involucro(dati.territorio.linee);
     for (const e of dati.edifici) { const a = e[2] as number[]; this.lista(this.case, a[0]! / 10, -a[1]! / 10).push(e); }
     for (const [t, , x, y] of dati.territorio.punti) if (t === 'natural=tree' || t === 'natural=shrub') this.lista(this.punti, x / 10, -y / 10).push([x / 10, -y / 10, t === 'natural=tree' ? 'latifoglia' : 'cespuglio']);
     for (const [t, , p] of dati.territorio.linee) {
@@ -81,13 +108,13 @@ export class Paesaggio {
   }
   *contenuto(c: number, r: number): Generator<void, Contenuto> {
     const alberi = this.alberi(c, r); yield; const muri: Muro[] = [], p = nuovoPunto();
-    for (const [tipo, alto, l] of this.linee.get(`${c},${r}`) ?? []) { const q: number[] = []; for (let i = 0; i < 4; i += 2) { const [x, z] = this.suolo.fuori(l[i]!, l[i + 1]!, 0.35); q.push(x, this.suolo.punto(x, z, p).h, z); } if (Math.hypot(q[0]! - q[3]!, q[2]! - q[5]!) < 9 && this.suolo.punto((q[0]! + q[3]!) / 2, (q[2]! + q[5]!) / 2, p).bordo > 0.1) muri.push({ tipo, alto, punti: q }); }
-    yield; const case_: Casa[] = []; for (const e of this.case.get(`${c},${r}`) ?? []) { case_.push(casa(e, this.suolo)); yield; }
+    for (const [tipo, alto, l] of this.linee.get(`${c},${r}`) ?? []) { const q: number[] = []; for (let i = 0; i < 4; i += 2) { const [x, z] = this.suolo.fuori(l[i]!, l[i + 1]!, 0.35); q.push(x, this.suolo.punto(x, z, p).h, z); } if (Math.hypot(q[0]! - q[3]!, q[2]! - q[5]!) < 9 && this.suolo.punto((q[0]! + q[3]!) / 2, (q[2]! + q[5]!) / 2, p).bordo > 0.1 && !varco((q[0]! + q[3]!) / 2, (q[2]! + q[5]!) / 2)) muri.push({ tipo, alto, punti: q }); }
+    yield; const case_: Casa[] = []; for (const e of this.case.get(`${c},${r}`) ?? []) { case_.push(this.casa(e)); yield; }
     return { alberi, case: case_, muri };
   }
   static ostacoli(k: Contenuto, o: Ostacoli): void { // cespugli, viti e recinti cedono
     for (const t of k.alberi) if (t.specie !== 'cespuglio' && t.specie !== 'vite') o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: t.specie === 'cipresso' ? 0.3 : 0.12 + t.alto * 0.02, y0: t.y, y1: t.y + t.alto });
-    for (const c of k.case) for (let p = c.pianta, i = 0, j = p.length - 2; i < p.length; j = i, i += 2) o.aggiungi({ tipo: 'parete', ax: p[j]!, az: p[j + 1]!, bx: p[i]!, bz: p[i + 1]!, y0: c.base, y1: c.base + c.alto });
+    for (const c of k.case) if (c.modello === 'porta') for (const v of [-1, 1]) { const { x, z, ax, az, semi: S, arco: w } = PORTA, q = (u: number, t: number): [number, number] => [x + ax * u - az * t * v, z + az * u + ax * t * v], P = [q(-S, w), q(S, w), q(S, S), q(-S, S)]; for (let i = 0; i < 4; i++) { const a = P[i]!, b = P[(i + 1) % 4]!; o.aggiungi({ tipo: 'parete', ax: a[0], az: a[1], bx: b[0], bz: b[1], y0: c.base, y1: c.base + c.alto }); } } else if (c.tipo === 'roof') for (const [x, z] of pilastri(c.pianta)) o.aggiungi({ tipo: 'tronco', x, z, r: 0.2, y0: c.base, y1: c.base + 3.2 }); else for (let p = c.pianta, i = 0, j = p.length - 2; i < p.length; j = i, i += 2) o.aggiungi({ tipo: 'parete', ax: p[j]!, az: p[j + 1]!, bx: p[i]!, bz: p[i + 1]!, y0: c.base, y1: c.base + c.alto });
     for (const { tipo, alto, punti: q } of k.muri) if (tipo !== 'recinto') o.aggiungi({ tipo: 'parete', ax: q[0]!, az: q[2]!, bx: q[3]!, bz: q[5]!, y0: Math.min(q[1]!, q[4]!) - 0.5, y1: Math.max(q[1]!, q[4]!) + alto });
   }
 }
