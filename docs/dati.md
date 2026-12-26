@@ -179,7 +179,7 @@ Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza del
 
 - **Allestimento della prova**: balle, nastri, cartelli, archi e pubblico sono di gioco, collocati fuori dalla carreggiata.
 - **Vegetazione**: specie e colori autunnali sono interpretati, OSM non li riporta.
-- **Facciate rilevate** (`facciate.json`): 132 edifici lungo la superstrada, da Dogana a Città, con colore, piani, balconi, oscuranti e piano terra letti dalle foto. In 88 casi il colore è misurato anche sui pixel, con l'esposizione compensata.
+- **Facciate rilevate** (`facciate.json`): 131 edifici lungo la superstrada, da Dogana a Città, con colore, piani, balconi, oscuranti e piano terra letti dalle foto. In 88 casi il colore è misurato anche sui pixel, con l'esposizione compensata.
 - **Facciate rilevate da Mapillary** (`fonte: "mapillary"` in `strumenti/facciate.json`): altri 278 edifici, soprattutto tra Gualdicciolo, Città, Cailungo, Borgo Maggiore, Serravalle e Dogana. Il totale sale a 400 su 7.920.
   - **Copertura**: 9.995 foto dentro il confine. Strade con una foto entro 18 m: principali 51%, secondarie 47%, terziarie 27%, locali 7–10%. Per prova: La Casa 16%, Chiesanuova 9%, I Laghi 5%, The Legend 1%, Piandavello e Le Tane nessuna. Edifici visibili in almeno una foto: 789.
   - **Metodo**: sagoma dell'edificio proiettata sulla foto con la posa ricostruita da Mapillary, lettura a occhio, poi ricontrollo di ogni lettura su più punti di vista quando esistono (per 59 edifici la foto è una sola, quindi la lettura è meno sicura). Di 266 letture, 42 scartate perché l'attribuzione era ambigua e 15 corrette (primo passaggio).
