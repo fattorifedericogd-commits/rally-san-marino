@@ -26,7 +26,6 @@ const DISEGNI: Record<string, (o: Costruttore, c: Cosa) => void> = {
   sbarra: (o) => { o.blocco(0, 0, 0, 0.3, 1.05, 0.3, 0xe0a23a); for (let i = 0; i < 6; i++) o.blocco(0, 0.92, 0.3 + i * 0.5, 0.06, 0.1, 0.5, i & 1 ? ROSSO : BIANCO); },
   autovelox: (o) => { o.blocco(0, 0, 0, 0.55, 1.5, 0.55, 0xe08a2c); o.blocco(0, 1.5, 0, 0.6, 0.35, 0.6, 0xe08a2c, 0.75); for (const y of [0.95, 1.25]) o.blocco(0.28, y, 0, 0.02, 0.18, 0.3, SCURO); },
   semaforo: (o) => { o.cilindro(0, 0, 0, 0.07, 3.5, SCURO, 6); o.blocco(0.12, 2.5, 0, 0.24, 0.98, 0.32, 0x23262b); [0xe04a34, 0x5a4a22, 0x24452f].forEach((c, i) => o.lastra(poligono(8, 0.115, 3.3 - i * 0.3), 0.21, c)); },
-  pompe: (o) => { o.blocco(0, 0, 0, 1.5, 0.16, 0.9, 0xc9c2b6); for (const u of [-0.45, 0.45]) { o.blocco(u, 0.16, 0, 0.5, 1.55, 0.5, BIANCO); o.blocco(u, 1.45, 0, 0.52, 0.28, 0.52, 0xc9462f); o.blocco(u, 1.0, 0, 0.36, 0.3, 0.53, SCURO); } },
   busto: (o) => { o.blocco(0, 0, 0, 0.6, 0.2, 0.6, PIETRA); o.blocco(0, 0.2, 0, 0.42, 1.15, 0.42, MARMO, 0.9); o.blocco(0, 1.35, 0, 0.26, 0.24, 0.42, BRONZO, 0.6); o.palla(0, 1.72, 0, 0.15, BRONZO, 1.25); },
   statua: (o) => { o.blocco(0, 0, 0, 1.1, 0.25, 1.1, PIETRA); o.blocco(0, 0.25, 0, 0.75, 0.95, 0.75, MARMO, 0.92); o.blocco(0, 1.2, 0, 0.42, 1.1, 0.5, BRONZO, 0.75); o.blocco(0, 1.95, 0, 0.3, 0.45, 0.6, BRONZO, 0.6); o.palla(0, 2.55, 0, 0.15, BRONZO, 1.2); },
   stele: (o) => { o.blocco(0, 0, 0, 0.9, 0.22, 1.3, PIETRA); o.blocco(0, 0.22, 0, 0.28, 1.9, 0.9, MARMO, 0.88); o.blocco(0.13, 1.1, 0, 0.04, 0.5, 0.55, 0xa09482); },

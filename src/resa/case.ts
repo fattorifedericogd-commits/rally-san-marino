@@ -34,7 +34,7 @@ export function edifici(l: Casa[], mat: THREE.Material, semplici = false): THREE
   const tri = (a: P, b: P, c: P, col: THREE.Color, m: Q4[] | null, tipo = 0): void => { v.push(...a, ...c, ...b); for (const i of [0, 2, 1]) { k.push(col.r, col.g, col.b); mu.push(...(m ? m[i]! : [0, 0, 0, tipo])); st.push(...stile); } };
   const quad = (a: P, b: P, c: P, d: P, col: THREE.Color, m: Q4[] | null = null, tipo = 0): void => { tri(a, b, c, col, m && [m[0]!, m[1]!, m[2]!], tipo); tri(a, c, d, col, m && [m[0]!, m[2]!, m[3]!], tipo); };
   for (const c of l) {
-    if (c.modello === 'porta' || c.modello === 'palazzo') continue;
+    if (c.modello === 'porta' || c.modello === 'palazzo' || (c.campo && !semplici)) continue;
     // il pronao della Basilica è modellato a parte: qui la pianta si ferma alla facciata
     const basilica = c.modello === 'basilica', p = basilica ? c.pianta.filter((_, i, q) => { const x = q[i & ~1]!, z = q[i | 1]!; return Math.hypot(x + 1077.6, z - 309.1) > 1 && Math.hypot(x + 1066.5, z - 304.3) > 1; }) : c.pianta, n = p.length / 2, y0 = c.base, H = c.alto, y1 = y0 + H, seme = semeCasa(p), cop = copertura(c, seme), tetto = cop.colore;
     const Q = (i: number, y: number): P => [p[(i % n) * 2]!, y, p[(i % n) * 2 + 1]!], lung = (i: number): number => Math.hypot(p[((i + 1) % n) * 2]! - p[(i % n) * 2]!, p[((i + 1) % n) * 2 + 1]! - p[(i % n) * 2 + 1]!); let per = 0, area = 0; for (let i = 0; i < n; i++) { per += lung(i); const j = (i + 1) % n; area += p[i * 2]! * p[j * 2 + 1]! - p[j * 2]! * p[i * 2 + 1]!; } area = Math.abs(area) / 2;

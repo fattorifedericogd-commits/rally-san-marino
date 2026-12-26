@@ -21,7 +21,7 @@ export function prepara(id: string): { percorso: Percorso; suolo: Suolo; ostacol
   const p: Punto = nuovoPunto(), dettagli = new Dettagli(dati, suolo, L), paesaggio = new Paesaggio(dati, uso, suolo, L); let invasioni = 0; ostacoliAllestimento(allestisci(percorso, suolo, dati.grafo), percorso, ostacoli);
   for (const k of vicini) {
     const [c, r] = k.split(',').map(Number) as [number, number], g = paesaggio.contenuto(c, r); let e = g.next(); while (!e.done) e = g.next(); const cont = e.value; Paesaggio.ostacoli(cont, ostacoli);
-    const v = dettagli.settore(c, r); let w = v.next(); while (!w.done) w = v.next(); if (w.value) { Dettagli.ostacoli(w.value, ostacoli); for (const x of w.value.rotonde) ostacoliRotonda(x, suolo, ostacoli); }
+    const v = dettagli.settore(c, r); let w = v.next(); while (!w.done) w = v.next(); if (w.value) { dettagli.ostacoli(w.value, ostacoli); for (const x of w.value.rotonde) ostacoliRotonda(x, suolo, ostacoli); }
     for (const { pianta: q } of cont.case) { let dentro = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) { const n = Math.ceil(Math.hypot(q[i]! - q[j]!, q[i + 1]! - q[j + 1]!) / 0.5); for (let h = 0; h <= n; h++) if (suolo.punto(q[j]! + ((q[i]! - q[j]!) * h) / n, q[j + 1]! + ((q[i + 1]! - q[j + 1]!) * h) / n, p).prova < 0) dentro = true; } if (dentro) invasioni++; }
   }
   return { percorso, suolo, ostacoli, invasioni };

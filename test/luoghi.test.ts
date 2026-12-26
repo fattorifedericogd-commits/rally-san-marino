@@ -14,7 +14,7 @@ const dati = await leggi(), d = dati.dettagli, suolo = new Suolo(dati.terreno, d
 const settore = (x: number, z: number) => { const g = dettagli.settore(Math.floor(x / 96), Math.floor(z / 96)); let r = g.next(); while (!r.done) r = g.next(); return r.value; };
 describe('giro libero', () => {
   for (const l of d.luoghi) it(`da ${l[0]}`, () => {
-    const o = new Ostacoli(), auto = new Auto(AUTO[1]!, suolo, o); for (const a of [-96, 0, 96]) for (const b of [-96, 0, 96]) { const s = settore(l[1] + a, -l[2] + b); if (s) Dettagli.ostacoli(s, o); }
+    const o = new Ostacoli(), auto = new Auto(AUTO[1]!, suolo, o); for (const a of [-96, 0, 96]) for (const b of [-96, 0, 96]) { const s = settore(l[1] + a, -l[2] + b); if (s) dettagli.ostacoli(s, o); }
     const g = new Libero(dati.grafo, auto, l); expect(suolo.punto(auto.p[0], auto.p[2], p).carreggiata).toBeLessThan(-0.8);
     for (let i = 0; i < 2.5 / DT; i++) g.passo({ gas: 0.5, freno: 0, sterzo: 0, mano: 0 }); expect(auto.vAvanti).toBeGreaterThan(3); expect(auto.urto).toBeLessThan(1);
     g.rientra(); expect(auto.velocita).toBeLessThan(0.5); expect(suolo.punto(auto.p[0], auto.p[2], p).carreggiata).toBeLessThan(-0.8);
@@ -29,7 +29,7 @@ describe('superstrada', () => {
   it('lo spartitraffico ferma l’auto che prova a cambiare carreggiata', () => {
     const l = d.linee.filter(([t, ...q]) => t === 'spartitraffico' && q.length > 60).slice(0, 12); let prove = 0;
     for (const [, ...q] of l) { const i = Math.floor(q.length / 4) * 2, x = q[i]! / 10, z = -q[i + 1]! / 10, tx = q[i + 2]! / 10 - x, tz = -q[i + 3]! / 10 - z, L = Math.hypot(tx, tz), nx = -tz / L, nz = tx / L, o = new Ostacoli(), auto = new Auto(AUTO[1]!, suolo, o);
-      for (const a of [-96, 0, 96]) for (const b of [-96, 0, 96]) { const s = settore(x + a, z + b); if (s) Dettagli.ostacoli({ ...s, auto: [] }, o); }
+      for (const a of [-96, 0, 96]) for (const b of [-96, 0, 96]) { const s = settore(x + a, z + b); if (s) dettagli.ostacoli({ ...s, auto: [] }, o); }
       auto.colloca(x + nx * 4.5, z + nz * 4.5, Math.atan2(nx, nz)); for (let k = 0; k < 2 / DT; k++) auto.passo({ gas: 1, freno: 0, sterzo: 0, mano: 0 }); prove++; expect((auto.p[0] - x) * nx + (auto.p[2] - z) * nz).toBeGreaterThan(0); }
     expect(prove).toBeGreaterThan(5);
   });
