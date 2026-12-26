@@ -129,7 +129,32 @@ Nomi non trovati in OSM: Piazza Salvatore Conti, Piazza Dodici Ottobre. Abbrevia
 - **Edifici sulla strada**: alcune piante OSM toccano la carreggiata stimata (cinque entro 3,5 m dall'asse su "I Laghi"). Il muro arretra fino a 40 cm oltre il bordo. Dopo l'allineamento nessun edificio invade le sei prove.
 - **Altezze degli edifici**: se OSM non le riporta, sono stimate dalla superficie (2,8–8 m).
 - **Vegetazione**: boschi, vigne e campi stanno dove li mette OSM. La direzione dei filari è generata. Gli alberi ora sono rilevati, vedi sopra.
-- **Ponti e gallerie**: la quota è interpolata, ma non hanno ancora un modello proprio.
+- **Ponti e gallerie**: la quota è interpolata. I ponti hanno parapetti, le gallerie non hanno ancora un modello proprio.
+
+## Dettagli dei luoghi
+
+File `public/dati/dettagli.json`, prodotto da `strumenti/dettagli.py`. Elementi e posizioni vengono da OSM, dall'ortofoto 2023 o da un rilievo a occhio sull'ortofoto. Nessuna immagine entra nel gioco.
+
+| Elemento | Come è ottenuto | Limiti |
+|---|---|---|
+| Attraversamenti (359) | posizione OSM, direzione e fondo colorato letti dall'ortofoto | il fondo blu risulta solo dalle foto, nessuna fonte scritta trovata. Strisce da 50 cm come da Decreto Delegato 81/2008, art. 8 |
+| Arresti e precedenze | OSM | linee a terra dedotte dal cartello |
+| Isole spartitraffico (260) | vuoti chiusi fra le carreggiate misurate | colore ridotto a tre tinte: chiaro, verde, asfalto |
+| Rotatorie (32) | raggi, corona e contenuto letti a occhio | tre sculture viste solo dall'alto, forma incerta: Borgo Maggiore, Murata, Fiorentino |
+| Marciapiedi (177) | OSM | gli altri mancano |
+| Guardrail (27 tratti, 1,5 km) | verificati a occhio uno per uno lungo le prove e su alcuni tratti principali | il resto del territorio non è rilevato. Il riconoscimento automatico è stato scartato: troppi errori |
+| Semafori, fermate, distributori, pali, tralicci, funivia | OSM | modelli semplificati |
+| Insegne (280) | nomi e posizioni OSM | solo nome in carattere neutro, nessun marchio. Collocate sulla facciata più vicina alla strada |
+| Auto in sosta (11.058) | riconosciute sull'ortofoto da una rete addestrata su questo territorio, `auto_foto.py` | circa 85% delle auto visibili nei sei riquadri controllati a occhio. Fronte e retro non si distinguono, la tinta è ridotta a poche classi |
+| Righe dei parcheggi (2.644) | dedotte dalle auto affiancate | dove non ci sono auto non c'è riga. Sotto quattro o più auto vicine il suolo è considerato pavimentato |
+
+- **Statua della Libertà**: aspetto da fonte, altezza stimata. **Elettromotrice**: colori da fonte, lunghezza stimata 11,4 m da foto. **Cabina della funivia**: colore stimato.
+- **Centro di Città**: strade ed edifici OSM sono scostati fino a 10 m dall'ortofoto, insieme. Le posizioni reciproche tengono, ma Piazza della Libertà risulta più stretta del vero di circa 5 m. Da correggere a mano nella fase 4.
+- **Porta San Francesco**: `allinea_edifici.py` l'aveva spostata di circa 7 m. Nel gioco si usa la pianta originale, che coincide con le mura e con il passaggio pedonale.
+
+### Proporzioni dell'auto
+
+Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza delle auto del gioco: 1,41, 1,57, 1,72 e 1,84 m, lunghezza 3,4–4,3 m. Confronto: [Audi quattro](https://www.auto-data.net/en/audi-quattro-typ-85-generation-1144) 1,72 × 4,40 m, [Peugeot 205 T16](https://www.ultimatecarpage.com/spec/1953/Peugeot-205-T16.html) circa 1,70 × 3,83 m. Il rapporto con la strada è corretto. Era stretta solo la carrozzeria della Airone: allargata, senza toccare la fisica.
 
 ## Scelte e stime della fase 3
 
@@ -141,6 +166,6 @@ Nomi non trovati in OSM: Piazza Salvatore Conti, Piazza Dodici Ottobre. Abbrevia
 
 ## Da risolvere
 
-- Ponti, gallerie, rotatorie e piazzole visibili (fase 4).
+- Gallerie con modello proprio e guardrail sul resto del territorio (fase 4).
 - Quote oltre l'area attuale per calanchi, costa di Rimini e mare (fase 4).
 - Tratto finale delle salite verso Città, vedi sopra.

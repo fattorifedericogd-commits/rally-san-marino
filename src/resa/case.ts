@@ -1,6 +1,6 @@
 /** Edifici: muri con finestre calcolate nel materiale, tetti a falde con gronda, comignoli. */
 import * as THREE from 'three';
-import type { Casa, Muro } from '../nucleo/paesaggio';
+import { pilastri, type Casa, type Muro } from '../nucleo/paesaggio';
 import { PALETTE } from './palette';
 
 type P = [number, number, number];
@@ -17,13 +17,23 @@ function rientra(p: number[], d: number): number[] | null {
   for (let i = 0; i < n; i++) { const b = i * 2, c = ((i + 1) % n) * 2; if ((o[c]! - o[b]!) * (p[c]! - p[b]!) + (o[c + 1]! - o[b + 1]!) * (p[c + 1]! - p[b + 1]!) < 0) return null; }
   return s(o) * v > Math.abs(area) * 0.04 ? o : null;
 }
+/** Tettoie, come le pensiline dei distributori: copertura sottile su pilastri, aperta sui lati. */
+function tettoia(p: number[], y0: number, H: number, col: THREE.Color, tri: (a: P, b: P, c: P, col: THREE.Color, m: null) => void): void {
+  const n = p.length / 2, alto = Math.max(3.2, H), y1 = y0 + alto, y = y1 - 0.45, b = new THREE.Color(0xe8e2d6), q = (i: number, h: number): P => [p[(i % n) * 2]!, h, p[(i % n) * 2 + 1]!];
+  for (let i = 0; i < n; i++) { tri(q(i, y), q(i + 1, y), q(i + 1, y1), b, null); tri(q(i, y), q(i + 1, y1), q(i, y1), b, null); }
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(Array.from({ length: n }, (_, i) => new THREE.Vector2(p[i * 2]!, p[i * 2 + 1]!)), []) as [number, number, number][]) { tri(q(i, y1), q(j, y1), q(k, y1), col, null); tri(q(i, y1), q(k, y1), q(j, y1), col, null); tri(q(i, y), q(j, y), q(k, y), b, null); tri(q(i, y), q(k, y), q(j, y), b, null); }
+  for (const [x, z] of pilastri(p)) { const r = 0.14, k: P[] = [[x - r, y0, z - r], [x + r, y0, z - r], [x + r, y0, z + r], [x - r, y0, z + r]]; for (let i = 0; i < 4; i++) { const a = k[i]!, e = k[(i + 1) % 4]!, A: P = [a[0], y, a[2]], E: P = [e[0], y, e[2]]; tri(e, a, A, b, null); tri(e, A, E, b, null); tri(a, e, A, b, null); tri(e, E, A, b, null); } }
+}
 export function edifici(l: Casa[], mat: THREE.Material, semplici = false): THREE.Mesh | null {
   if (!l.length) return null; const v: number[] = [], k: number[] = [], mu: number[] = [], st: number[] = []; let stile: P = [0, 0, 0];
   const tri = (a: P, b: P, c: P, col: THREE.Color, m: [number, number, number, number][] | null, tipo = 0): void => { v.push(...a, ...c, ...b); for (const i of [0, 2, 1]) { k.push(col.r, col.g, col.b); mu.push(...(m ? m[i]! : [(i === 0 ? a : i === 1 ? b : c)[0] + (i === 0 ? a : i === 1 ? b : c)[2], 0, 0, tipo])); st.push(...stile); } };
   for (const c of l) {
-    const p = c.pianta, n = p.length / 2, y0 = c.base, H = c.alto, y1 = y0 + H, seme = Math.abs(Math.sin(p[0]! * 12.9 + p[1]! * 78.2) * 43758.5) % 1, muro = new THREE.Color(PALETTE.muri[Math.floor(seme * PALETTE.muri.length)]!), cop = copertura(c, seme), tetto = cop.colore, capannone = !cop.coppi && (c.tipo === 'industrial' || c.tipo === 'warehouse' || c.tipo === 'roof' || H > 7);
-    if (capannone) muro.set(0xd6cfc4); stile = [Math.floor(seme * 31) % 3, 0, capannone ? 0 : seme]; const Q = (i: number, y: number): P => [p[(i % n) * 2]!, y, p[(i % n) * 2 + 1]!], lung = (i: number): number => Math.hypot(p[((i + 1) % n) * 2]! - p[(i % n) * 2]!, p[((i + 1) % n) * 2 + 1]! - p[(i % n) * 2 + 1]!);
-    for (let i = 0; i < n; i++) { const L = lung(i), m = (x: number, y: number): [number, number, number, number] => [x, y, L, H]; tri(Q(i, y0), Q(i + 1, y0), Q(i + 1, y1), muro, [m(0, 0), m(L, 0), m(L, H)]); tri(Q(i, y0), Q(i + 1, y1), Q(i, y1), muro, [m(0, 0), m(L, H), m(0, H)]); }
+    if (c.modello === 'porta' || c.modello === 'palazzo') continue;
+    // il pronao della Basilica è modellato a parte: qui la pianta si ferma alla facciata
+    const p = c.modello === 'basilica' ? c.pianta.filter((_, i, q) => { const x = q[i & ~1]!, z = q[i | 1]!; return Math.hypot(x + 1077.6, z - 309.1) > 1 && Math.hypot(x + 1066.5, z - 304.3) > 1; }) : c.pianta, n = p.length / 2, y0 = c.base, H = c.alto, y1 = y0 + H, seme = Math.abs(Math.sin(p[0]! * 12.9 + p[1]! * 78.2) * 43758.5) % 1, muro = new THREE.Color(PALETTE.muri[Math.floor(seme * PALETTE.muri.length)]!), cop = copertura(c, seme), tetto = cop.colore, capannone = !cop.coppi && (c.tipo === 'industrial' || c.tipo === 'warehouse' || c.tipo === 'roof' || H > 7);
+    if (capannone) muro.set(0xd6cfc4); const sasso = !!c.pietra; if (sasso) muro.set([0xcfb486, 0xc4a878, 0xd6c096, 0xbfa27a][Math.floor(seme * 53) % 4]!); stile = [Math.floor(seme * 31) % 3, sasso ? 1 : 0, capannone ? 0 : seme]; const Q = (i: number, y: number): P => [p[(i % n) * 2]!, y, p[(i % n) * 2 + 1]!], lung = (i: number): number => Math.hypot(p[((i + 1) % n) * 2]! - p[(i % n) * 2]!, p[((i + 1) % n) * 2 + 1]! - p[(i % n) * 2 + 1]!);
+    if (c.tipo === 'roof') { tettoia(p, y0, H, tetto, tri); continue; }
+    for (let i = 0; i < n; i++) { const L = lung(i), cieco = c.tipo === 'basilica', m = (x: number, y: number): [number, number, number, number] => [x, y, cieco ? 0 : L, H]; tri(Q(i, y0), Q(i + 1, y0), Q(i + 1, y1), muro, [m(0, 0), m(L, 0), m(L, H)]); tri(Q(i, y0), Q(i + 1, y1), Q(i, y1), muro, [m(0, 0), m(L, H), m(0, H)]); }
     if (n === 4 && H > 2.6 && cop.coppi && Math.min(lung(0), lung(1)) > 2) { // due falde con gronda, colmo sul lato maggiore
       const s = lung(0) >= lung(1) ? 0 : 1, larg = (lung(s + 1) + lung(s + 3)) / 2, h = Math.min(larg * 0.2, 2.4), g = 0.45, cx = (p[0]! + p[2]! + p[4]! + p[6]!) / 4, cz = (p[1]! + p[3]! + p[5]! + p[7]!) / 4;
       const med = (i: number, j: number, y: number): P => { const a = Q(i, y), b = Q(j, y); return [(a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2]; }, m1 = med(s + 1, s + 2, y1 + h), m0 = med(s + 3, s + 4, y1 + h); tri(Q(s + 1, y1), Q(s + 2, y1), m1, muro, null); tri(Q(s + 3, y1), Q(s + 4, y1), m0, muro, null);

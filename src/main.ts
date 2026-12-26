@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import './ui/stile.css';
 import { Ingressi } from './ingressi';
-import { allestisci, ostacoliAllestimento } from './nucleo/allestimento';
+import { allestisci, ostacoliAllestimento, type Allestimento } from './nucleo/allestimento';
 import { Auto, DT, type Comandi } from './nucleo/auto';
 import { AIUTI, AUTO, COMANDI, FONDI, SENSIBILITA, type Livello } from './nucleo/configAuto';
 import { caricaDati } from './nucleo/dati';
-import { Gara, PARTENZA } from './nucleo/gara';
+import { Gara, Libero, PARTENZA } from './nucleo/gara';
 import { annuncio } from './nucleo/indicatore';
 import { Ostacoli } from './nucleo/ostacoli';
 import { Pilota } from './nucleo/pilota';
@@ -20,13 +20,14 @@ import { sfondo } from './resa/lontano';
 import { comuni } from './resa/materiali';
 import { Mondo, type Qualita } from './resa/mondo';
 import { PALETTE } from './resa/palette';
-import { Interfaccia, tempo, type Scelta } from './ui/interfaccia';
+import { Interfaccia, tempo, type Prova, type Scelta } from './ui/interfaccia';
 
 const radice = document.getElementById('gioco')!, ui = new Interfaccia(radice), parametri = new URLSearchParams(location.search), sviluppo = import.meta.env.DEV || parametri.has('sviluppo');
 const GRAFICA: Record<Livello, Qualita & { pixel: number; ombra: number }> = {
   basso: { raggio: 3, erba: 0, fogliame: -1, pixel: 1, ombra: 1024 }, medio: { raggio: 4, erba: 0.55, fogliame: 0, pixel: 1.25, ombra: 2048 }, alto: { raggio: 5, erba: 1, fogliame: 1, pixel: 2, ombra: 4096 },
 };
 
+const LIBERO = 'giro-libero', VUOTO = (): Allestimento => ({ portali: [], balle: [], frecce: [], bandiere: [], paletti: [], pubblico: [], fettucce: [], curve: [] });
 function scena(): { r: THREE.WebGLRenderer; s: THREE.Scene; sole: THREE.DirectionalLight; cielo: THREE.Mesh } {
   const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.info.autoReset = false; radice.prepend(r.domElement);
   const s = new THREE.Scene(); s.fog = new THREE.Fog(PALETTE.nebbia, PALETTE.nebbiaDa, PALETTE.nebbiaA); s.background = new THREE.Color(PALETTE.nebbia);
@@ -39,9 +40,9 @@ async function avvia(): Promise<void> {
   if (matchMedia('(hover: none) and (pointer: coarse)').matches && !parametri.has('forza')) { ui.caricamento('questo gioco è pensato per il computer, con tastiera o gamepad.'); return; }
   ui.caricamento('carico le strade di san marino…');
   const dati = await caricaDati(async (n) => { const r = await fetch(`${import.meta.env.BASE_URL}dati/${n}`); if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); });
-  const tappa = dati.tappe.find((t) => t.id === (parametri.get('tappa') ?? 'i-laghi')) ?? dati.tappe[0]!, percorso = new Percorso(dati.grafo, passiTappa(dati.grafo, tappa)), suolo = new Suolo(dati.terreno, dati.grafo, percorso), ostacoli = new Ostacoli();
-  const { r, s, sole, cielo } = scena(), mondo = new Mondo(dati, suolo, ostacoli), ripresa = new Ripresa(suolo), effetti = new Effetti(), auto = new Auto(AUTO[0]!, suolo, ostacoli), gara = new Gara(percorso, auto);
-  const disposto = allestisci(percorso, suolo, dati.grafo), paglia = ostacoliAllestimento(disposto, percorso, ostacoli), allestimento = new ResaAllestimento(disposto, percorso, suolo, tappa.nome, paglia); s.add(mondo.radice, effetti.radice, allestimento.radice, sfondo(dati, percorso, mondo.foro, mondo.uso));
+  const richiesta = parametri.get('tappa') ?? 'i-laghi', aperto = richiesta === LIBERO, tappa = dati.tappe.find((t) => t.id === richiesta) ?? dati.tappe[0]!, percorso = new Percorso(dati.grafo, passiTappa(dati.grafo, tappa)), suolo = new Suolo(dati.terreno, dati.grafo, aperto ? null : percorso), ostacoli = new Ostacoli();
+  const { r, s, sole, cielo } = scena(), mondo = new Mondo(dati, suolo, ostacoli), ripresa = new Ripresa(suolo), effetti = new Effetti(), auto = new Auto(AUTO[0]!, suolo, ostacoli), luoghi = dati.dettagli.luoghi, libero = aperto ? new Libero(dati.grafo, auto, luoghi.find((l) => l[0] === parametri.get('luogo')) ?? luoghi[0]!) : null, gara: Gara | Libero = libero ?? new Gara(percorso, auto);
+  const disposto = aperto ? VUOTO() : allestisci(percorso, suolo, dati.grafo), paglia = ostacoliAllestimento(disposto, percorso, ostacoli), allestimento = new ResaAllestimento(disposto, percorso, suolo, tappa.nome, paglia); s.add(mondo.radice, effetti.radice, allestimento.radice, sfondo(dati, percorso, mondo.foro, mondo.uso));
   let mesh = new AutoMesh(auto), stato: 'menu' | 'gara' | 'pausa' | 'fine' = 'menu', scelta = 3, mostra = false, pilota: Pilota | null = null, guida: Comandi = { gas: 0, freno: 0, sterzo: 0, mano: 0 }; s.add(mesh.radice);
 
   /*
@@ -69,34 +70,39 @@ async function avvia(): Promise<void> {
     { nome: 'dettaglio grafico', valori: ['automatico', 'basso', 'medio', 'alto'], attuale: opzioni.dettaglio, cambia: (v) => { opzioni.dettaglio = v as Grafica; salva(); if (v !== 'automatico') grafica(v as Livello); else provato = false; } },
     { nome: 'indicazione delle curve', valori: ['sì', 'no'], attuale: opzioni.curve, cambia: (v) => { opzioni.curve = v as 'sì' | 'no'; salva(); } },
   ];
-  const menu = (): void => { stato = 'menu'; ui.gara(false); monta(scelta); azzera(); ui.avvio(tappa.nome, percorso.lunghezza / 1000, AUTO, scelta, record, (i) => { monta(i); gara.ricomincia(); }, parti, scelte()); };
+  const menu = (): void => { stato = 'menu'; ui.gara(false); monta(scelta); azzera(); ui.avvio(prove(), libero ? { nomi: luoghi.map((l) => l[0]), attuale: libero.luogo[0], cambia: vai } : null, AUTO, scelta, libero ? null : record, (i) => { monta(i); gara.ricomincia(); }, parti, scelte()); };
+  const apri = (id: string): void => { const q = new URLSearchParams(location.search); q.set('tappa', id); q.delete('luogo'); location.search = q.toString(); };
+  const prove = (): Prova[] => [...dati.tappe.map((t) => ({ nome: t.nome.toLowerCase(), km: new Percorso(dati.grafo, passiTappa(dati.grafo, t)).lunghezza / 1000, attuale: !aperto && t === tappa, apri: () => apri(t.id) })), { nome: 'giro libero', km: 0, attuale: aperto, apri: () => apri(LIBERO) }];
+  /** Nuovo luogo di partenza: l'auto si sposta, il paesaggio attorno si costruisce mentre il menu resta aperto. */
+  const vai = (nome: string): void => { if (!libero) return; libero.luogo = luoghi.find((l) => l[0] === nome)!; azzera(); };
   const parti = (): void => { abbassa(); azzera(); stato = 'gara'; ui.nascondi(); ui.gara(true); (document.activeElement as HTMLElement | null)?.blur(); };
   const riprendi = (): void => { stato = 'gara'; ui.nascondi(); (document.activeElement as HTMLElement | null)?.blur(); };
   const ingressi = new Ingressi((a) => {
     if (a === 'misure') { mostra = !mostra; if (!mostra) ui.misure(null); }
     if (a === 'vista' && stato !== 'menu') { ripresa.vista = (ripresa.vista + 1) % VISTE.length; if (stato === 'gara') ui.messaggio(VISTE[ripresa.vista]!.nome); }
     if (stato === 'gara') {
-      if (a === 'rientra' && gara.stato === 'corsa') { gara.rientra(); ripresa.azzera(); ui.messaggio('in strada, +5 secondi'); } if (a === 'ricomincia') azzera(); if (a === 'cambio') { auto.automatico = !auto.automatico; ui.messaggio(auto.automatico ? 'cambio automatico' : 'cambio manuale'); }
+      if (a === 'rientra' && gara.stato === 'corsa') { gara.rientra(); ripresa.azzera(); ui.messaggio(libero ? 'in strada' : 'in strada, +5 secondi'); } if (a === 'ricomincia') azzera(); if (a === 'cambio') { auto.automatico = !auto.automatico; ui.messaggio(auto.automatico ? 'cambio automatico' : 'cambio manuale'); }
       if (a === 'pausa') { stato = 'pausa'; ui.finestra('pausa', [], [['riprendi', riprendi], ['ricomincia', parti], ['menu', menu]], scelte()); }
     } else if (a === 'pausa' && stato === 'pausa') riprendi();
   });
-  const q0 = percorso.punto(PARTENZA); while (mondo.aggiorna(q0.x, q0.z, 60)) await new Promise((f) => setTimeout(f));
+  const q0 = libero ? { x: auto.p[0], z: auto.p[2] } : percorso.punto(PARTENZA); while (mondo.aggiorna(q0.x, q0.z, 60)) await new Promise((f) => setTimeout(f));
   const pos = new THREE.Vector3(), dirSole = new THREE.Vector3(-0.72, 0.42, 0.52).normalize(); let accumulo = 0, prima = performance.now(), msFisica = 0, msFoto = 16, finito = false, conta = 0, fermo = 0, bloccata = 0;
-  const hud = (): void => { ui.aggiorna(gara.totale, auto.vAvanti * 3.6, auto.marcia, gara.avanzamento); ui.curva(opzioni.curve === 'sì' && gara.stato !== 'arrivo' && Math.abs(gara.lato) < 25 ? annuncio(disposto.curve, gara.s, auto.velocita) : null); };
+  const hud = (): void => { if (libero) ui.strada(libero.strada); ui.aggiorna(gara.totale, auto.vAvanti * 3.6, auto.marcia, gara.avanzamento); ui.curva(!libero && opzioni.curve === 'sì' && gara.stato !== 'arrivo' && Math.abs(gara.lato) < 25 ? annuncio(disposto.curve, gara.s, auto.velocita) : null); };
   const fotogramma = (dt: number, t: number, disegna = true): void => {
     mesh.aggiorna(t, guida.freno > 0.1 && auto.marcia > 0); pos.copy(mesh.radice.position); comuni.uAuto.value.copy(pos); if (stato !== 'pausa') comuni.uTempo.value = (comuni.uTempo.value + dt) % 3600;
-    const q = gara.s + 9 + Math.max(auto.vAvanti, 0) * 0.75, av = q < percorso.lunghezza ? percorso.punto(q) : null; if (stato === 'menu') ripresa.presenta(pos, auto.direzione, comuni.uTempo.value); else ripresa.aggiorna(dt, pos, auto.direzione, auto.velocita, Math.abs(gara.lato) < 25 ? av : null);
+    const q = gara.s + 9 + Math.max(auto.vAvanti, 0) * 0.75, av = !libero && q < percorso.lunghezza ? percorso.punto(q) : null; if (stato === 'menu') ripresa.presenta(pos, auto.direzione, comuni.uTempo.value); else ripresa.aggiorna(dt, pos, auto.direzione, auto.velocita, Math.abs(gara.lato) < 25 ? av : null);
     effetti.aggiorna(auto, stato === 'gara' ? dt : 0, r.domElement.height, ripresa.camera.fov); ripresa.aggiornaVelo(pos, r.domElement.width, r.domElement.height); cielo.position.copy(ripresa.camera.position); allestimento.aggiorna(gara.s, stato === 'pausa' ? 0 : dt);
     const e = 130 / sole.shadow.mapSize.x, bx = Math.round(pos.x / e) * e, bz = Math.round(pos.z / e) * e; sole.target.position.set(bx, pos.y, bz); sole.position.copy(sole.target.position).addScaledVector(dirSole, 200);
     if (disegna) { r.info.reset(); r.render(s, ripresa.camera); }
   };
-  if (sviluppo) { const { pannello } = await import('./ui/pannello'); pannello({ AUTO, FONDI, AIUTI, COMANDI, VISTE, scelta: () => scelta }); Object.assign(window, { titano: { gara, auto, percorso, suolo, ripresa, mondo, scena: s, disposto, renderer: r, pilota: (si: boolean, foga?: number) => { pilota = si ? new Pilota(percorso, auto, foga) : null; }, monta, parti, grafica: (l: Livello) => { opzioni.dettaglio = l; grafica(l); }, disegna: () => { fermo = 2; }, salta: (m: number) => { const p = percorso.punto(m); gara.stato = 'corsa'; gara.s = m; if (pilota) pilota.s = m; auto.colloca(p.x, p.z, percorso.direzione(m)); while (mondo.aggiorna(p.x, p.z, 1000)); ripresa.azzera(); }, avanza: (sec: number) => { for (let i = 0; i < sec * 120; i++) { guida = pilota ? pilota.guida(auto) : guida; gara.passo(guida); if (i % 2) fotogramma(DT * 2, 1, false); if (i % 60 === 59) mondo.aggiorna(auto.p[0], auto.p[2], 1000); } while (mondo.aggiorna(auto.p[0], auto.p[2], 1000)); hud(); ui.centro(''); fermo = 2; } } }); }
+  if (sviluppo) { const { pannello } = await import('./ui/pannello'); pannello({ AUTO, FONDI, AIUTI, COMANDI, VISTE, scelta: () => scelta }); Object.assign(window, { titano: { gara, auto, percorso, suolo, ripresa, mondo, scena: s, disposto, renderer: r, pilota: (si: boolean, foga?: number) => { pilota = si ? new Pilota(percorso, auto, foga) : null; }, monta, parti, grafica: (l: Livello) => { opzioni.dettaglio = l; grafica(l); }, disegna: () => { fermo = 2; }, salta: (m: number) => { const p = percorso.punto(m); if (gara instanceof Gara) gara.stato = 'corsa'; (gara as Gara).s = m; if (pilota) pilota.s = m; auto.colloca(p.x, p.z, percorso.direzione(m)); while (mondo.aggiorna(p.x, p.z, 1000)); ripresa.azzera(); }, avanza: (sec: number) => { for (let i = 0; i < sec * 120; i++) { guida = pilota ? pilota.guida(auto) : guida; gara.passo(guida); if (i % 2) fotogramma(DT * 2, 1, false); if (i % 60 === 59) mondo.aggiorna(auto.p[0], auto.p[2], 1000); } while (mondo.aggiorna(auto.p[0], auto.p[2], 1000)); hud(); ui.centro(''); fermo = 2; } } }); }
   const ciclo = (ora: number): void => {
     requestAnimationFrame(ciclo); const reale = (ora - prima) / 1000, dt = Math.min(reale, 0.1); prima = ora; msFoto += (Math.min(reale, 0.25) * 1000 - msFoto) * 0.05;
     if (fermo) { if (fermo-- === 2) fotogramma(0, 1); else fermo = 1; return; } // cattura: un solo disegno, poi immagine ferma
     if (stato === 'gara' || stato === 'fine') {
       const letti = ingressi.leggi(dt), t0 = performance.now(); let n = 0; accumulo += dt; while (accumulo >= DT) { guida = pilota ? pilota.guida(auto) : letti; gara.passo(guida); accumulo -= DT; n++; } if (n) msFisica += ((performance.now() - t0) / n - msFisica) * 0.05;
-      hud(); ui.centro(gara.stato === 'conto' ? String(Math.ceil(gara.conto)) : gara.stato === 'corsa' && gara.tempo < 0.8 ? 'via' : '');
+      hud(); ui.centro(gara.stato === 'conto' ? String(Math.ceil(gara.conto)) : !libero && gara.stato === 'corsa' && gara.tempo < 0.8 ? 'via' : '');
+      if (libero && mondo.mancano(auto.p[0], auto.p[2])) while (mondo.mancano(auto.p[0], auto.p[2])) mondo.aggiorna(auto.p[0], auto.p[2], 40); // mai su un settore ancora vuoto
       bloccata = gara.stato === 'corsa' && gara.tempo > 4 && auto.velocita < 1.5 && Math.abs(gara.lato) > 4.5 ? bloccata + dt : 0; if (bloccata > 2) { bloccata = -4; ui.messaggio('premi r per tornare in strada', 3000); }
       if (gara.stato === 'arrivo' && !finito && stato === 'gara') {
         finito = true; const vecchio = record(scelta), nuovo = !pilota && (vecchio === null || gara.totale < vecchio); if (nuovo) try { localStorage.setItem(chiave(scelta), String(gara.totale)); } catch { /* memoria non disponibile */ }

@@ -36,3 +36,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .nota { font-size: 15px; color: #f3d9c6; margin-top: 8px; }
 .comandi { display: grid; grid-template-columns: auto auto; gap: 4px 20px; margin-top: 26px; font-size: 14px; } .comandi dt { color: #f3d9c6; }
 .crediti { font-size: 13px; margin-top: auto; padding-top: 28px; color: #f3d9c6; max-width: 60ch; }
+.prove { display: grid; grid-template-columns: repeat(4, minmax(118px, auto)); gap: 2px; margin-top: 22px; } .prova { all: unset; cursor: pointer; display: grid; padding: 8px 14px; border-radius: 4px; }
+.prova b { font-weight: 500; font-size: 17px; } .prova small { font-size: 13px; color: #f3d9c6; } .prova:hover { background: #fff8ee18; } .prova[aria-checked=true] { background: #fff8ee2e; }
+.menu .auto { margin-top: 14px; grid-template-columns: 1fr 1fr; width: min(620px, 100%); } .menu .via { margin-top: 14px; } .menu .opzioni { margin-top: 18px; gap: 4px 22px; } .menu .comandi { margin-top: 18px; grid-template-columns: repeat(2, auto auto); } .gruppo { flex-wrap: wrap; max-width: 640px; }
+.hud.libero .avanzamento { display: none; } .hud.libero .tempo { font-size: 24px; }

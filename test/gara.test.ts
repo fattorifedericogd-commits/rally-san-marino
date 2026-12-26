@@ -5,6 +5,7 @@ import { AUTO } from '../src/nucleo/configAuto';
 import { Gara, PENALITA_RIENTRO } from '../src/nucleo/gara';
 import { Ostacoli } from '../src/nucleo/ostacoli';
 import { allestisci, ostacoliAllestimento } from '../src/nucleo/allestimento';
+import { Dettagli, ostacoliRotonda } from '../src/nucleo/dettagli';
 import { Paesaggio, UsoSuolo } from '../src/nucleo/paesaggio';
 import { Pilota } from '../src/nucleo/pilota';
 import { nuovoPunto, Suolo, type Punto } from '../src/nucleo/suolo';
@@ -17,9 +18,10 @@ const L = 96;
 export function prepara(id: string): { percorso: Percorso; suolo: Suolo; ostacoli: Ostacoli; invasioni: number } {
   const t = dati.tappe.find((q) => q.id === id)!, percorso = new Percorso(dati.grafo, passiTappa(dati.grafo, t)), suolo = new Suolo(dati.terreno, dati.grafo, percorso), ostacoli = new Ostacoli(), uso = new UsoSuolo(dati), vicini = new Set<string>();
   for (let s = 0; s < percorso.lunghezza; s += 10) { const p = percorso.punto(s); for (const a of [-25, 0, 25]) for (const b of [-25, 0, 25]) vicini.add(`${Math.floor((p.x + a) / L)},${Math.floor((p.z + b) / L)}`); }
-  const p: Punto = nuovoPunto(), paesaggio = new Paesaggio(dati, uso, suolo, L); let invasioni = 0; ostacoliAllestimento(allestisci(percorso, suolo, dati.grafo), percorso, ostacoli);
+  const p: Punto = nuovoPunto(), dettagli = new Dettagli(dati, suolo, L), paesaggio = new Paesaggio(dati, uso, suolo, L); let invasioni = 0; ostacoliAllestimento(allestisci(percorso, suolo, dati.grafo), percorso, ostacoli);
   for (const k of vicini) {
     const [c, r] = k.split(',').map(Number) as [number, number], g = paesaggio.contenuto(c, r); let e = g.next(); while (!e.done) e = g.next(); const cont = e.value; Paesaggio.ostacoli(cont, ostacoli);
+    const v = dettagli.settore(c, r); let w = v.next(); while (!w.done) w = v.next(); if (w.value) { Dettagli.ostacoli(w.value, ostacoli); for (const x of w.value.rotonde) ostacoliRotonda(x, suolo, ostacoli); }
     for (const { pianta: q } of cont.case) { let dentro = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) { const n = Math.ceil(Math.hypot(q[i]! - q[j]!, q[i + 1]! - q[j + 1]!) / 0.5); for (let h = 0; h <= n; h++) if (suolo.punto(q[j]! + ((q[i]! - q[j]!) * h) / n, q[j + 1]! + ((q[i + 1]! - q[j + 1]!) * h) / n, p).prova < 0) dentro = true; } if (dentro) invasioni++; }
   }
   return { percorso, suolo, ostacoli, invasioni };

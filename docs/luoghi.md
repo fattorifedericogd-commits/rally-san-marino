@@ -50,6 +50,24 @@ Riferimenti guardati, nessuna immagine copiata: [Tellerrandstories](https://en.t
 
 **Street View**: le panoramiche stradali non si sono caricate e Google ha poi chiesto una verifica anti-robot, che non è stata aggirata. I luoghi lungo "I Laghi" non sono quindi ancora confrontati con foto: servono scatti di Federico.
 
+## Centro storico, stato
+
+Dentro le mura gli edifici sono in conci di arenaria color miele, come nelle foto Panoramax del centro.
+
+| Monumento | Da dato | Stimato o interpretato |
+|---|---|---|
+| Porta San Francesco | pianta OSM, aspetto da [foto CC BY 4.0](https://commons.wikimedia.org/wiki/File:Porta_San_Francesco_(San_Marino).jpg) | altezza 12 m, ricavata dalle proporzioni della foto |
+| Palazzo Pubblico | pianta OSM, merli e posizione della torre dall'ortofoto | altezze, disposizione di finestre e balcone: **da verificare con una foto frontale** |
+| Pronao della Basilica | pianta OSM, colonne corinzie [da fonte](https://www.finestresullarte.info/viaggi/san-marino-cosa-vedere-10-luoghi-repubblica-titano) | numero e disposizione delle colonne, altezza: **da verificare con una foto frontale**. Il campanile manca |
+
+## Nomi delle attività
+
+I nomi reali sono scritti in carattere neutro, senza marchi né colori aziendali. Prima di un uso commerciale vanno ricontrollati.
+
+## Rotatorie
+
+Contenuto dell'isola, raggi e corona di ognuna sono in `strumenti/rotonde.json`. Riferimenti: ["Ombre" di Gabriele Gambuti ai Tavolucci](https://www.poste.sm/poste-san-marino-celebra-lopera-ombre-con-un-annullo-postale-speciale/), ["Diversi/Uguali" di Leonardo Blanco](http://giornalesm.com/san-marino-unopera-che-costera-molto-cara/). Le opere sono richiamate in forma semplificata.
+
 ## Schede dei castelli
 
 Le voci "in OSM" sono presenti nei dati scaricati. Materiali, colori, vegetazione tipica e vedute restano **da documentare** con foto dalla licenza verificata: finché non lo sono, non vengono descritti qui.

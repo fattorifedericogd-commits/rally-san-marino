@@ -85,6 +85,7 @@ export const matCase = (): THREE.MeshLambertMaterial => innesta(retinato(new THR
   vComune: 'attribute vec4 muro; attribute vec3 stile; varying vec4 vMuro; varying vec3 vStile;', vInizio: 'vMuro = muro; vStile = stile;',
   fComune: `varying vec4 vMuro; varying vec3 vStile;\n${RUMORE}`,
   fColore: `if (vMuro.w > 0.) { float na = floor(max(vMuro.z - 1., 0.) / 3.1), np = max(1., floor(vMuro.w / 2.9)), hp = vMuro.w / np; vec2 px = vec2(fwidth(vMuro.x), fwidth(vMuro.y)); float vis = 1. - smoothstep(.25, .7, max(px.x, px.y));
+    if (vStile.y > .5) { float co = floor(vMuro.y / .34), lu = .55 + .5 * h21(vec2(co, 3.)), sx = vMuro.x / lu + h21(vec2(co, 7.)), cn = h21(vec2(floor(sx), co)), vf = 1. - smoothstep(.08, .3, max(px.x, px.y)); vec2 g = vec2(fract(sx) * lu, fract(vMuro.y / .34) * .34); float giunto = min(min(g.x, lu - g.x), min(g.y, .34 - g.y)); diffuseColor.rgb *= 1. + vf * ((cn - .5) * .26 - .2 * (1. - smoothstep(.0, .03, giunto))); }
     if (vMuro.y < .55) diffuseColor.rgb *= .82; else if (vMuro.y > vMuro.w - .22) diffuseColor.rgb *= 1.07;
     if (na > 0. && vMuro.w > 2.4) { float lc = vMuro.z / na, ci = floor(vMuro.x / lc), pi = floor(vMuro.y / hp); vec2 q = vec2(vMuro.x - (ci + .5) * lc, vMuro.y - pi * hp - 1.5); float es = h21(vec2(ci + vStile.z * 17., pi + floor(vMuro.z * 3.)));
       if (es > .16) { bool porta = pi < .5 && es > .84; vec2 m = porta ? vec2(.55, 1.1) : vec2(.46, .66); if (porta) q.y += .42; vec2 d = abs(q) - m, a = max(px, vec2(.004)); float fi = (1. - smoothstep(-a.x, a.x, d.x)) * (1. - smoothstep(-a.y, a.y, d.y));

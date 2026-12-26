@@ -1,5 +1,6 @@
 /** Svolgimento di una tappa: conto alla rovescia, tempo, penalità, arrivo. Nessuna dipendenza dalla grafica. */
 import { DT, type Auto, type Comandi } from './auto';
+import type { Grafo } from './dati';
 import type { Percorso } from './tappa';
 
 export const PENALITA_RIENTRO = 5, PARTENZA = 6, ARRIVO = 4;
@@ -22,3 +23,30 @@ export class Gara {
     if (this.s >= this.percorso.lunghezza - ARRIVO && Math.abs(q.lato) < 12) this.stato = 'arrivo';
   }
 }
+
+/** Guida senza tempo su tutte le strade: si parte da un luogo e si va dove si vuole. Stessa forma di `Gara`, così il ciclo di gioco è uno solo. */
+export class Libero {
+  readonly stato = 'corsa' as const; readonly conto = 0; tempo = 0; readonly penalita = 0; rientri = 0; readonly s = 0; lato = 0; readonly avanzamento = 0; /** nome della strada percorsa */ strada = '';
+  private readonly celle = new Map<number, number[]>(); private sottosopra = 0; private attesa = 0; private buona: [number, number, number];
+  constructor(private readonly grafo: Grafo, readonly auto: Auto, public luogo: Luogo) {
+    grafo.archi.forEach((a, i) => { if (CLASSI_AUTO.has(a.classe) && !a.galleria) for (let q = grafo.punti[i]!, j = 0; j < q.length / 3; j++) { const k = this.cella(q[j * 3]!, q[j * 3 + 2]!), l = this.celle.get(k); if (l) l.push(i, j); else this.celle.set(k, [i, j]); } });
+    this.buona = this.partenza(); this.ricomincia();
+  }
+  get totale(): number { return this.tempo; }
+  private cella(x: number, z: number): number { return Math.floor(x / 32) * 4096 + Math.floor(z / 32); }
+  private partenza(): [number, number, number] { const [, x, y, g] = this.luogo, a = (g * Math.PI) / 180; return [x, -y, Math.atan2(-Math.cos(a), Math.sin(a))]; }
+  ricomincia(): void { this.tempo = 0; this.rientri = 0; this.sottosopra = 0; this.buona = this.partenza(); this.auto.colloca(...this.buona); this.attesa = 0; }
+  /** Punto di strada più vicino: arco, campione, distanza. */
+  vicina(x: number, z: number): { arco: number; j: number; d: number } | null {
+    let m: { arco: number; j: number; d: number } | null = null; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.celle.get(this.cella(x + a * 32, z + b * 32)); if (l) for (let i = 0; i < l.length; i += 2) { const q = this.grafo.punti[l[i]!]!, j = l[i + 1]!, d = Math.hypot(q[j * 3]! - x, q[j * 3 + 2]! - z); if (!m || d < m.d) m = { arco: l[i]!, j, d }; } } return m;
+  }
+  rientra(): void { this.rientri++; this.sottosopra = 0; this.auto.colloca(...this.buona); }
+  passo(k: Comandi): void {
+    this.auto.passo(k); this.tempo += DT; this.sottosopra = this.auto.capovolta && this.auto.velocita < 3 ? this.sottosopra + DT : 0; if (this.sottosopra > 1.5) this.rientra(); if ((this.attesa -= DT) > 0) return; this.attesa = 0.25;
+    const [x, , z] = this.auto.p, v = this.vicina(x, z); if (!v) { this.lato = 99; return; } const a = this.grafo.archi[v.arco]!, q = this.grafo.punti[v.arco]!, w = this.grafo.larghezze[v.arco]![v.j]! / 20; this.lato = v.d > w + 1 ? v.d : 0; if (v.d > w + 0.5 || this.auto.capovolta) return;
+    this.strada = a.nome >= 0 ? this.grafo.nomi[a.nome]! : ''; const i = Math.max(0, v.j - 1), n = Math.min(q.length / 3 - 1, v.j + 1), dx = q[n * 3]! - q[i * 3]!, dz = q[n * 3 + 2]! - q[i * 3 + 2]!, d = Math.atan2(-dx, -dz), verso = Math.cos(d - this.auto.direzione) < 0 ? Math.PI : 0; this.buona = [q[v.j * 3]!, q[v.j * 3 + 2]!, d + verso]; // al centro della strada, nel verso di marcia
+  }
+}
+/** Nome, x est, y nord, gradi da est in senso antiorario. */
+export type Luogo = [nome: string, x: number, y: number, dir: number];
+const CLASSI_AUTO = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'primary_link', 'secondary_link', 'tertiary_link']);

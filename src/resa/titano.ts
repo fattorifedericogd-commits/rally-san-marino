@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Dati } from '../nucleo/dati';
 import { casuale } from '../nucleo/mate';
-import { USO, type UsoSuolo } from '../nucleo/paesaggio';
+import { USO, varco, type UsoSuolo } from '../nucleo/paesaggio';
 import { innesta } from './materiali';
 
 type P3 = [number, number, number];
@@ -56,8 +56,8 @@ function rocche(quota: (x: number, z: number) => number, d: Dati): THREE.Mesh {
   }
   // mura: tracciato reale da OSM, camminamento e merli
   for (const [tipo, , q] of d.territorio.linee) { if (tipo !== 'barrier=city_wall') continue; const p: Pianta = []; for (let i = 0; i < q.length; i += 2) p.push([q[i]! / 10, -q[i + 1]! / 10]); const x = p[0]![0], z = p[0]![1]; if (x < TITANO.x0 || x > TITANO.x1 || z < TITANO.z0 || z > TITANO.z1) continue; const H = 5.2;
-    for (let i = 0; i + 1 < p.length; i++) { const a = p[i]!, b = p[i + 1]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 7)), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L; for (let j = 0; j < n; j++) { const f = (u: number): [number, number] => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], s = f(j / n), t = f((j + 1) / n), ys = quota(...s), yt = quota(...t), o = 0.55; for (const l of [-o, o]) m.quad([s[0] - dz * l, ys - 3, s[1] + dx * l], [t[0] - dz * l, yt - 3, t[1] + dx * l], [t[0] - dz * l, yt + H, t[1] + dx * l], [s[0] - dz * l, ys + H, s[1] + dx * l], PIETRA); m.quad([s[0] + dz * o, ys + H, s[1] - dx * o], [t[0] + dz * o, yt + H, t[1] - dx * o], [t[0] - dz * o, yt + H, t[1] + dx * o], [s[0] - dz * o, ys + H, s[1] + dx * o], OMBRA); } }
-    m.merli(p, (u, w) => quota(u, w) + H, 0.95, 1.9, false);
+    for (let i = 0; i + 1 < p.length; i++) { const a = p[i]!, b = p[i + 1]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 7)), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L; for (let j = 0; j < n; j++) { const f = (u: number): [number, number] => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], s = f(j / n), t = f((j + 1) / n); if (varco((s[0] + t[0]) / 2, (s[1] + t[1]) / 2)) continue; const ys = quota(...s), yt = quota(...t), o = 0.55; for (const l of [-o, o]) m.quad([s[0] - dz * l, ys - 3, s[1] + dx * l], [t[0] - dz * l, yt - 3, t[1] + dx * l], [t[0] - dz * l, yt + H, t[1] + dx * l], [s[0] - dz * l, ys + H, s[1] + dx * l], PIETRA); m.quad([s[0] + dz * o, ys + H, s[1] - dx * o], [t[0] + dz * o, yt + H, t[1] - dx * o], [t[0] - dz * o, yt + H, t[1] + dx * o], [s[0] - dz * o, ys + H, s[1] + dx * o], OMBRA); } }
+    m.merli(p, (u, w) => varco(u, w) ? -50 : quota(u, w) + H, 0.95, 1.9, false);
   }
   return m.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 }

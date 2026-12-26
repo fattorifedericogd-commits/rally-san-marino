@@ -60,6 +60,11 @@ def osm():
         if not d or not d["elements"]: raise SystemExit("confine non scaricato")
         f.write_text(json.dumps(d)); print("confine ok")
 
+def dettagli():
+    """Estratto OSM completo di San Marino: elementi puntuali (strisce, semafori, attività, statue...) letti da dettagli.py."""
+    f = GREZZI / "osm" / "san_marino.osm.pbf"
+    if not f.exists(): f.write_bytes(leggi("https://download.openstreetmap.fr/extracts/europe/san_marino-latest.osm.pbf", attesa=120)); print("dettagli ok")
+
 def altimetria():
     if not list((GREZZI / "tinitaly").rglob("*.tif")):
         zipfile.ZipFile(io.BytesIO(leggi(TINITALY, attesa=300))).extractall(GREZZI / "tinitaly"); print("tinitaly ok")
@@ -74,4 +79,4 @@ def altimetria():
 
 if __name__ == "__main__":
     for d in ("osm", "tinitaly", "terrarium"): (GREZZI / d).mkdir(parents=True, exist_ok=True)
-    osm(); altimetria()
+    osm(); altimetria(); dettagli()
