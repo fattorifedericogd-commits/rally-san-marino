@@ -61,7 +61,8 @@ Aggiornato alla fase 1. I numeri vengono dagli script in `strumenti/`, eseguiti 
 - **Colore dei tetti** (`edifici_foto.py`): misurato su 9.334 edifici, avvicinato alla tavolozza del gioco. Forma delle falde generata.
 - **Alberi** (`vegetazione.py`): 527 mila dalla mappa delle chiome, posizione e altezza. Nei boschi fitti le cime non si distinguono e il riempimento è a passo di 7 m.
 - **Piante basse**: 344 mila riconosciute dal colore nell'ortofoto, solo vicino alle strade. L'altezza (3–5 m) è stimata.
-- **Piazzali** (`piazzali.py`): 162 ettari riconosciuti dal colore, celle da 6 m. Asfalto, ghiaia e cemento non sono distinti.
+- **Piazzali** (`piazzali.py`): 285 ettari riconosciuti dal colore e dalle auto in sosta, celle da 6 m, compreso l'accesso dalla strada. Asfalto, ghiaia e cemento non sono distinti.
+- **Spianate** (`spiazzi.mjs`, `spiazzi.bin`): il rilievo a 10 m passa sopra parcheggi e campi con la pendenza del versante. Sotto le auto la superficie torna quasi piana (5% al massimo, o la pendenza della strada accanto), sul resto del piazzale 10%, i campi sportivi sono orizzontali alla quota mediana del rilievo, attorno c'è una scarpata. Le strade non si muovono. Scarto dal rilievo sotto i parcheggi: mediana 0,24 m, 95% entro 2,7 m. Un parcheggio con almeno sei auto in fila può scostarsi fino a 12 m, un campo anche di più dove il rilievo include una parete o un muro (massimo 23,7 m, campo sotto la rupe a −668, −530): che siano piani lo dimostra la foto, la quota esatta resta una stima.
 
 ## Profilo altimetrico
 
@@ -151,10 +152,20 @@ File `public/dati/dettagli.json`, prodotto da `strumenti/dettagli.py`. Elementi 
 | Lampioni doppi (227) | presenza dalle foto | passo di 33 m stimato |
 | Ponte di confine e passerella a traliccio di Serravalle | estremi OSM, forma dalle foto | altezza della torre (27 m) e luce libera stimate |
 | Guardrail laterali (27 tratti, 1,5 km) | verificati a occhio uno per uno lungo le prove e su alcuni tratti principali | il resto del territorio non è rilevato. Il riconoscimento automatico è stato scartato: troppi errori |
-| Semafori, fermate, distributori, pali, tralicci, funivia | OSM | modelli semplificati |
+| Campi sportivi (57) | posizione OSM, righe agganciate a quelle visibili nell'ortofoto (`campi.py`), tipo, porte e fari letti a occhio (`campi_osservati.json`), colori mediani della foto | vedi sotto |
+| Distributori (18) | posizione OSM, pensiline da OSM o dall'ortofoto, colori dalle foto stradali (`distributori.json`) | vedi sotto |
+| Semafori, fermate, pali, tralicci, funivia | OSM | modelli semplificati |
 | Insegne (280) | nomi e posizioni OSM | solo nome in carattere neutro, nessun marchio. Collocate sulla facciata più vicina alla strada |
-| Auto in sosta (11.058) | riconosciute sull'ortofoto da una rete addestrata su questo territorio, `auto_foto.py` | circa 85% delle auto visibili nei sei riquadri controllati a occhio. Fronte e retro non si distinguono, la tinta è ridotta a poche classi |
+| Auto in sosta (9.423) | riconosciute sull'ortofoto da una rete addestrata su questo territorio, `auto_foto.py`, poi tenute solo se attorno c'è asfalto, un'altra auto affiancata o un parcheggio OSM | nel gioco ne compaiono 8.990: 433 stanno dove il rilievo confonde un muro con un pendio, soprattutto sotto Città, e non si disegnano. Fronte e retro non si distinguono, la tinta è ridotta a poche classi |
 | Righe dei parcheggi (2.644) | dedotte dalle auto affiancate | dove non ci sono auto non c'è riga. Sotto quattro o più auto vicine il suolo è considerato pavimentato |
+
+### Campi sportivi e distributori
+- **Campi**: 34 da calcio e calcetto (OSM ne segna un altro, 785686974, ma la foto mostra un piazzale), 17 da tennis, 3 da basket, uno da baseball, uno da bocce e un ovale pavimentato. Le righe coincidono con la foto su 33 campi, le misure del tennis sono regolamentari. Su due campi da tennis (OSM 725998206 e 817629180) e sul campo 110341836 le righe non si leggono abbastanza: resta la posizione di OSM.
+- **Senza righe** perché la foto non ne mostra: Serravalle B, in cantiere nel 2023, OSM 362421698 e i campetti nei parchi. OSM 362426479 è segnato come tennis, ma la foto mostra un fondo chiaro senza righe né rete: nel gioco è solo la superficie.
+- **Stimati, misure consuete**: altezza delle recinzioni, posizione del cancello, altezza e posizione dei fari (il numero viene dalla foto), righe interne dei campi da basket.
+- **Tribune** (6, piante OSM): gradoni consueti, altezza stimata. Coperta solo quella est dello stadio, come nella foto.
+- **Distributori, colori non documentati**: Amici, TotalErg, quelli senza nome a (−3894, −4274), (68, −3544) e (3082, −1955). Sono grigio chiaro finché non c'è una foto. I due IP a (2632, 4687) e (−1103, 37) non hanno pensilina nei dati: solo pompe e totem.
+- **Stimati**: altezza della pensilina, disposizione delle pompe, posizione del totem. I prezzi sul totem sono segni, non cifre. Nessun logo, ma i colori della fascia sono quelli veri: da ricontrollare prima di un uso commerciale.
 
 - **Statua della Libertà**: aspetto da fonte, altezza stimata. **Elettromotrice**: colori da fonte, lunghezza stimata 11,4 m da foto. **Cabina della funivia**: colore stimato.
 - **Centro di Città**: strade ed edifici OSM sono scostati fino a 10 m dall'ortofoto, insieme. Le posizioni reciproche tengono, ma Piazza della Libertà risulta più stretta del vero di circa 5 m. Da correggere a mano nella fase 4.

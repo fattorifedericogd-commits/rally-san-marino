@@ -64,7 +64,7 @@ Dentro le mura gli edifici sono in conci di arenaria color miele, come nelle fot
 
 ## Nomi delle attività
 
-I nomi reali sono scritti in carattere neutro, senza marchi né colori aziendali. Prima di un uso commerciale vanno ricontrollati.
+I nomi reali sono scritti in carattere neutro, senza marchi. I colori aziendali compaiono solo sulle pensiline dei distributori, letti dalle foto. Prima di un uso commerciale vanno ricontrollati.
 
 ## Rotatorie
 
