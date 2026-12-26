@@ -17,7 +17,8 @@ export interface Posto { x: number; y: number; z: number; ax: number; az: number
 export interface Cosa extends Posto { tipo: string; nome: string }
 export interface Segno extends Posto { tipo: TipoStriscia | 'stop' | 'precedenza'; semi: number; obliqua: number; unico: boolean }
 export interface Insegna extends Posto { nome: string; tipo: string; largo: number }
-export interface Sosta extends Posto { lungo: number; colore: number }
+/** `beccheggio` e `rollio`: pendenza del suolo in avanti e verso destra. */
+export interface Sosta extends Posto { lungo: number; colore: number; beccheggio: number; rollio: number }
 export interface Fili { tipo: string; punti: number[] }
 export interface Barriera { tipo: string; punti: number[] }
 export interface Settore { barriere: Barriera[]; ponti: Fili[]; cose: Cosa[]; segni: Segno[]; insegne: Insegna[]; rotonde: Rotonda[]; auto: Sosta[]; stalli: number[][]; marciapiedi: number[][]; fili: Fili[]; parapetti: number[][]; isole: [string, ...number[]][] }
@@ -38,7 +39,7 @@ export class Dettagli {
     for (const r of d.rotonde) suolo.spiana(r.x + r.cx, -(r.y + r.cy), Math.max(r.isola, r.sormonto) + 1.5);
     for (const [, ...q] of d.isole as [string, ...number[]][]) { let x = 0, y = 0, R = 0; const n = q.length / 2; for (let i = 0; i < n; i++) { x += q[i * 2]! / 10 / n; y += q[i * 2 + 1]! / 10 / n; } for (let i = 0; i < n; i++) R = Math.max(R, Math.hypot(q[i * 2]! / 10 - x, q[i * 2 + 1]! / 10 - y)); suolo.spiana(x, -y, R + 0.5); }
     for (const r of d.rotonde) this.in(r.x, -r.y).rotonde.push(r);
-    for (const [x, y, g, l, c] of d.auto ?? []) { const q = posto(x, y, g); this.in(q.x, q.z).auto.push({ ...q, lungo: l / 10, colore: c }); }
+    for (const [x, y, g, l, c] of d.auto ?? []) { const q = posto(x, y, g); this.in(q.x, q.z).auto.push({ ...q, lungo: l / 10, colore: c, beccheggio: 0, rollio: 0 }); }
     for (const [a, b, c, e] of d.stalli ?? []) this.in(a / 10, -b / 10).stalli.push([a / 10, -b / 10, c / 10, -e / 10]);
     for (const [tipo, ...q] of d.linee) for (let i = 0; i + 3 < q.length; i += 2) {
       const ax = q[i]! / 10, az = -q[i + 1]! / 10, bx = q[i + 2]! / 10, bz = -q[i + 3]! / 10, l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue;
@@ -63,14 +64,22 @@ export class Dettagli {
     o.segni = g.segni.map((t) => ({ ...t, y: h(t.x, t.z) })); yield;
     o.cose = g.cose.map((t) => (t.tipo === 'lampione_doppio' ? { ...t, y: h(t.x, t.z) } : t.tipo === 'pompe' || t.tipo === 'vagone' ? sposta(t, t.tipo === 'vagone' ? 1.5 : 1.2) : sposta(t, 0.3 + (RAGGI[t.tipo] ?? 0.1)))); yield;
     o.insegne = g.insegne.map((t) => { const fila = t.y, [x, z] = suolo.fuori(t.x, t.z, 0.35); return { ...t, x: x + t.ax * 0.12, z: z + t.az * 0.12, y: h(x, z) + (t.tipo === 'grande' ? 4.1 : 2.75) + fila * 0.85 }; }); yield;
-    o.rotonde = g.rotonde; o.isole = g.isole.filter((q) => suolo.punto((q[1] as number) / 10, -(q[2] as number) / 10, p).prova > 0.3); o.stalli = g.stalli.filter(([a, b, e, f]) => suolo.punto(a!, b!, p).carreggiata > 0 && suolo.punto(e!, f!, p).carreggiata > 0); yield;
-    for (const [i, t] of g.auto.entries()) { if (i % 20 === 19) yield; const m = suolo.punto(t.x, t.z, p).prova; if (m > 1.25 && suolo.punto(t.x + t.ax * 1.8, t.z + t.az * 1.8, p).prova > 0.3 && suolo.punto(t.x - t.ax * 1.8, t.z - t.az * 1.8, p).prova > 0.3) o.auto.push({ ...t, y: h(t.x, t.z) }); }
+    o.rotonde = g.rotonde; o.isole = g.isole.filter((q) => suolo.punto((q[1] as number) / 10, -(q[2] as number) / 10, p).prova > 0.3); yield;
+    for (const [i, t] of g.auto.entries()) { if (i % 20 === 19) yield; const m = suolo.punto(t.x, t.z, p).prova; if (m > 1.25 && suolo.punto(t.x + t.ax * 1.8, t.z + t.az * 1.8, p).prova > 0.3 && suolo.punto(t.x - t.ax * 1.8, t.z - t.az * 1.8, p).prova > 0.3) { const q = this.appoggia(t); if (q) o.auto.push(q); } }
+    yield; const L = this.lato, orlo = (v: number): boolean => Math.abs(v - Math.round(v / L) * L) < 5; // una riga resta solo se accanto c'è un'auto
+    o.stalli = g.stalli.filter(([a, b, e, f]) => { const x = (a! + e!) / 2, z = (b! + f!) / 2; return (orlo(x) || orlo(z) || o.auto.some((t) => Math.hypot(t.x - x, t.z - z) < 3)) && suolo.punto(a!, b!, p).carreggiata > 0 && suolo.punto(e!, f!, p).carreggiata > 0; });
     yield; for (const q of g.marciapiedi) if (suolo.punto((q[0]! + q[2]! + q[4]! + q[6]!) / 4, (q[1]! + q[3]! + q[5]! + q[7]!) / 4, p).carreggiata > 0.25) o.marciapiedi.push([0, 1, 2, 3].flatMap((i) => [q[i * 2]!, h(q[i * 2]!, q[i * 2 + 1]!), q[i * 2 + 1]!]));
     yield; for (const q of g.parapetti) { const [ax, az] = suolo.fuori(q[0]!, q[1]!, 0.3), [bx, bz] = suolo.fuori(q[2]!, q[3]!, 0.3); if (Math.hypot(ax - bx, az - bz) < 8 && Math.hypot(ax - q[0]!, az - q[1]!) < 1.2 && suolo.punto((ax + bx) / 2, (az + bz) / 2, p).bordo > 0.15) o.parapetti.push([ax, h(ax, az), az, bx, h(bx, bz), bz]); }
     yield; for (const { tipo, punti: [a, b, e, f] } of g.barriere as (Barriera & { punti: [number, number, number, number] })[]) if (suolo.punto((a + e) / 2, (b + f) / 2, p).carreggiata > (tipo === 'guardrail' ? 0.05 : -0.25) && p.prova > 0) o.barriere.push({ tipo, punti: [a, h(a, b), b, e, h(e, f), f] });
     o.ponti = g.ponti; for (const q of g.ponti) if (q.tipo === 'ponte_confine') { const [a, b, e, f] = q.punti as [number, number, number, number], l = Math.hypot(e - a, f - b), nx = (b - f) / l, nz = (e - a) / l, s = nx * 0.64 - nz * 0.77 > 0 ? 1 : -1; let y = -Infinity; for (let i = 0; i <= 12; i++) y = Math.max(y, suolo.quota(a + ((e - a) * i) / 12, b + ((f - b) * i) / 12)); o.insegne.push({ x: (a + e) / 2 + nx * s * 1.12, z: (b + f) / 2 + nz * s * 1.12, y: y + 5.5, ax: nx * s, az: nz * s, nome: "BENVENUTI NELL'ANTICA TERRA DELLA LIBERTÀ", tipo: 'ponte', largo: l * 0.8 }); }
     yield; for (const f of g.fili) { const [a, b, e, d] = f.punti as [number, number, number, number], A = f.tipo === 'cavi' ? 20 : f.tipo === 'funivia' ? 9 : 7.6; o.fili.push({ tipo: f.tipo, punti: [a, h(a, b) + A, b, e, h(e, d) + A, d] }); }
     return o;
+  }
+  /** Le quattro ruote toccano terra: quota e inclinazione dal suolo sotto di loro. Nullo se il suolo entrerebbe nella carrozzeria o supera il 20%: lì il rilievo a 10 m confonde un muro con un pendio. */
+  private appoggia(t: Sosta): Sosta | null {
+    const L = t.lungo * 0.315, W = 0.75, h = (u: number, v: number): number => this.suolo.punto(t.x + t.ax * u - t.az * v, t.z + t.az * u + t.ax * v, this.p).h, a = h(L, W), b = h(L, -W), c = h(-L, W), d = h(-L, -W), y = (a + b + c + d) / 4, m = (a + b - c - d) / (4 * L), n = (a + c - b - d) / (4 * W);
+    if (Math.hypot(m, n) > 0.2) return null; for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) { const u = (i * t.lungo) / 4, v = j * 0.9; if (h(u, v) - y - m * u - n * v > 0.2) return null; }
+    return { ...t, y, beccheggio: m, rollio: n };
   }
   private readonly pieni = new Map<string, Set<number>>();
   /** Niente erba su marciapiedi, rotonde e isole: celle da mezzo metro. */

@@ -29,9 +29,6 @@ export class UsoSuolo {
     }
     let i = 0, pieno = false; for (const n of d.piazzali) { if (pieno) for (let k = i; k < i + n; k++) { m[k * 2] = USO.piazzale; m[k * 2 + 1] = 0; } i += n; if (n !== 65535) pieno = !pieno; }
     if (i !== w * h) throw new Error('piazzali.bin non corrisponde alla mappa del suolo');
-    // file di auto in sosta: almeno tre vicine entro 7 m vogliono dire parcheggio pavimentato, anche dove l'ortofoto era in ombra
-    const soste = d.dettagli.auto ?? [], griglia = new Map<number, number[]>(), nodo = (x: number, y: number): number => Math.floor(x / 70) * 100003 + Math.floor(y / 70); soste.forEach(([x, y], j) => { const k = nodo(x, y), v = griglia.get(k); if (v) v.push(j); else griglia.set(k, [j]); });
-    for (const [x, y, g] of soste) { let n = -1; for (const a of [-70, 0, 70]) for (const b of [-70, 0, 70]) for (const j of griglia.get(nodo(x + a, y + b)) ?? []) if (Math.hypot(soste[j]![0] - x, soste[j]![1] - y) < 70) n++; if (n < 3) continue; const ux = Math.cos((g * Math.PI) / 180), uy = Math.sin((g * Math.PI) / 180); for (const t of [-3, 0, 3]) { const c = Math.floor((x / 10 + ux * t - l.x0) / C), r = Math.floor((-(y / 10 + uy * t) - l.z0) / C), o = (r * w + c) * 2; if (c >= 0 && r >= 0 && c < w && r < h && m[o] !== USO.acqua) m[o] = USO.piazzale; } }
     // centro storico: fra le case il suolo è lastricato
     const mura = involucro(d.territorio.linee); for (let r = Math.floor((100 - l.z0) / C); r < (650 - l.z0) / C; r++) for (let c = Math.floor((-1300 - l.x0) / C); c < (-820 - l.x0) / C; c++) { const o = (r * w + c) * 2; if ((m[o] === USO.abitato || m[o] === USO.prato) && dentro(mura, l.x0 + (c + 0.5) * C, l.z0 + (r + 0.5) * C)) m[o] = USO.piazzale; }
   }

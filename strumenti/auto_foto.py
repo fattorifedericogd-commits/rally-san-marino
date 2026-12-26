@@ -52,6 +52,24 @@ def cerca(parte, parti):
         if i % 100 == 99: print(parte, i + 1, "/", len(celle), len(o), f"{time.time() - t0:.0f} s", flush=True)
     np.save(GREZZI / f"auto_{parte}.npy", np.array(o)); print(parte, "fatto", len(o), flush=True)
 
+def parcheggiate(A):
+    """Vero se sotto l'auto c'è davvero dove parcheggiare: superficie pavimentata attorno nella foto, fila di auto, o parcheggio di OSM. Scarta tettoie, pannelli, piscine, tombe e chiome scambiate per auto."""
+    import osmium
+    from comune import proietta
+    x, y, t, l = A[:, 0], A[:, 1], A[:, 2], np.clip(A[:, 3], 3.4, 6.4); u, v = (a.ravel() for a in np.meshgrid(np.arange(-5, 5.01, .5), np.arange(-3.6, 3.61, .45)))
+    X = x[:, None] + np.outer(np.cos(t), u) - np.outer(np.sin(t), v); Y = y[:, None] + np.outer(np.sin(t), u) + np.outer(np.cos(t), v); C = np.zeros(X.shape + (3,), "f4"); o = np.lexsort((y // LATO, x // LATO))
+    for i in range(0, len(o), 200): C[o[i:i + 200]] = colore(X[o[i:i + 200]], Y[o[i:i + 200]])
+    T = STRtree([Polygon(np.reshape(e[2], (-1, 2)) / 10).buffer(0) for e in json.loads((USCITA / "edifici.json").read_text())]); casa = np.zeros(X.size, bool); casa[T.query(points(X.ravel(), Y.ravel()), predicate="within")[0]] = True
+    k = C.astype(int) // 8; h = C.mean(-1); prob = np.load(GREZZI / "misure2023.npz")["prob"][(k[..., 0] * 32 + k[..., 1]) * 32 + k[..., 2]]; pav = (prob > .55) | ((h > 170) & (C[..., 0] - C[..., 2] < .25 * h))
+    m = ((np.abs(u) > l[:, None] / 2 + .3) | (np.abs(v) > 1.25)) & ~casa.reshape(X.shape) & (h >= 60); quota = (pav & m).sum(1) / np.maximum(m.sum(1), 1); vicine = np.array([len(q) - 1 for q in cKDTree(A[:, :2]).query_ball_point(A[:, :2], 7)])
+    P = []
+    class Lettore(osmium.SimpleHandler):
+        def way(s, w):
+            if w.tags.get("amenity") == "parking" and len(w.nodes) > 3: P.append(Polygon(proietta([n.lon for n in w.nodes], [n.lat for n in w.nodes])).buffer(0))
+    Lettore().apply_file(str(GREZZI / "osm/san_marino.osm.pbf"), locations=True); q = points(x, y); osm = np.zeros(len(A), bool); osm[STRtree(P).query(q, predicate="within")[0]] = True
+    N = [Polygon(np.reshape(s[1], (-1, 2)) / 10).buffer(0) for s in json.loads((USCITA / "territorio.json").read_text())["suolo"] if s[0] in ("natural=water", "leisure=swimming_pool", "landuse=cemetery", "leisure=pitch")]; no = np.zeros(len(A), bool); no[STRtree(N).query(q, predicate="within")[0]] = True
+    return (osm | (quota >= .35) | ((quota >= .13) & (vicine >= 2))) & ~no
+
 def unisci():
     A = np.vstack([np.load(f) for f in sorted(GREZZI.glob("auto_[0-9]*.npy"))]); n0 = len(A); A = A[np.argsort(-A[:, 4])]; K = cKDTree(A[:, :2]); via = np.zeros(len(A), bool)
     for i in range(len(A)):
@@ -61,6 +79,7 @@ def unisci():
     A = np.delete(A, np.unique(T.query(points(A[:, :2]), predicate="within")[0]), 0); g = Grafo(); W = np.fromfile(USCITA / "larghezze.bin", "u1") / 10
     cl = np.concatenate([np.full(a["n"] + 1, a["classe"] in ("service", "track", "pedestrian")) for a in g.archi]); V = np.vstack(g.punti)[:, :2]; d, k = cKDTree(V[~cl]).query(A[:, :2]); d1, _ = cKDTree(V[cl]).query(A[:, :2])
     marcia = d < W[~cl][k] / 2 + .2; A = A[~marcia & (d1 > 1.3)]; A[:, 3] = np.clip(A[:, 3], 3.4, 6.4)
+    ok = parcheggiate(A); print("senza parcheggio sotto, tolte", int((~ok).sum())); A = A[ok]
     # righe degli stalli: dedotte, a metà tra due auto affiancate
     K = cKDTree(A[:, :2]); S = []
     for i, j in K.query_pairs(3.6):

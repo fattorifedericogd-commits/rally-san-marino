@@ -5,7 +5,9 @@ import { AUTO } from '../src/nucleo/configAuto';
 import { Dettagli } from '../src/nucleo/dettagli';
 import { Libero } from '../src/nucleo/gara';
 import { Ostacoli } from '../src/nucleo/ostacoli';
+import { UsoSuolo } from '../src/nucleo/paesaggio';
 import { nuovoPunto, Suolo } from '../src/nucleo/suolo';
+import { Percorso, passiTappa } from '../src/nucleo/tappa';
 import { dati as leggi } from './aiuto';
 
 const dati = await leggi(), d = dati.dettagli, suolo = new Suolo(dati.terreno, dati.grafo, null), dettagli = new Dettagli(dati, suolo, 96), p = nuovoPunto();
@@ -35,5 +37,11 @@ describe('superstrada', () => {
 describe('dettagli', () => {
   it('le strisce pedonali stanno sulla carreggiata', () => { const fuori = d.strisce.filter(([x, y]) => suolo.punto(x / 10, -y / 10, p).carreggiata > 0.5).length; expect(fuori / d.strisce.length).toBeLessThan(0.06); });
   it('le isole delle rotonde sono alla quota delle strade', () => { for (const r of d.rotonde) { const x = r.x + r.cx, z = -(r.y + r.cy), c = suolo.quota(x, z); let m = 0; for (let i = 0; i < 12; i++) m += suolo.quota(x + Math.cos(i / 1.9) * (r.isola + 1), z + Math.sin(i / 1.9) * (r.isola + 1)) / 12; expect(Math.abs(c - m), `${r.nome ?? ''} ${r.x},${r.y}`).toBeLessThan(0.8); } });
+  it('le auto in sosta poggiano su una superficie pavimentata, mai dentro il terreno', () => {
+    const uso = new UsoSuolo(dati), q = nuovoPunto(), t = dati.tappe.find((k) => k.id === 'i-laghi')!;
+    for (const s of [suolo, new Suolo(dati.terreno, dati.grafo, new Percorso(dati.grafo, passiTappa(dati.grafo, t)))]) { s.pavimento = uso.pavimento; const D = s === suolo ? dettagli : new Dettagli(dati, s, 96), l = dati.terreno.limiti; let n = 0, sotto = 0, prato = 0;
+      for (let c = Math.floor(l.x0 / 96); c <= l.x1 / 96; c++) for (let r = Math.floor(l.z0 / 96); r <= l.z1 / 96; r++) { const g = D.settore(c, r); let e = g.next(); while (!e.done) e = g.next(); for (const a of e.value?.auto ?? []) { n++; let max = -9, erba = 0; for (const u of [-0.48, -0.25, 0, 0.25, 0.48]) for (const v of [-0.85, 0, 0.85]) { const k = u * a.lungo; s.punto(a.x + a.ax * k - a.az * v, a.z + a.az * k + a.ax * v, q); max = Math.max(max, q.h - a.y - a.beccheggio * k - a.rollio * v); if (q.superficie === 'erba') erba++; } if (max > 0.25) sotto++; if (erba > 3) prato++; } }
+      console.log('auto in sosta', n, 'immerse', sotto, 'su prato', prato); expect(n).toBeGreaterThan(8000); expect(sotto).toBe(0); expect(prato / n).toBeLessThan(0.005); }
+  }, 60000);
   it('le auto in sosta non occupano la carreggiata', () => { const l = d.auto ?? []; let n = 0; for (const [x, y] of l) if (suolo.punto(x / 10, -y / 10, p).carreggiata < -1.6 ) n++; console.log('auto', l.length, 'su strade di servizio o vicoli', n); expect(n / Math.max(1, l.length)).toBeLessThan(0.03); });
 });
