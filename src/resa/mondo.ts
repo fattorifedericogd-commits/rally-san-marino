@@ -10,7 +10,7 @@ import { arredo } from './arredo';
 import { edifici, muri } from './case';
 import { monumenti } from './monumenti';
 import { Costruttore } from './costruttore';
-import { matCase, matErba, matFoglie, matStrada, matSuolo, preparaUso, retinato } from './materiali';
+import { matCase, matErba, matFoglie, matFoglieOmbra, matMuri, matStrada, matSuolo, preparaUso, retinato } from './materiali';
 import { PALETTE } from './palette';
 import { marciapiedi, segnaletica } from './segnali';
 import { insegne, modelloAuto, soste } from './soste';
@@ -23,7 +23,7 @@ interface Settore { gruppo: THREE.Group; erba: THREE.InstancedMesh | null; pront
 export class Mondo {
   readonly radice = new THREE.Group(); readonly uso: UsoSuolo; private readonly paesaggio: Paesaggio; private readonly settori = new Map<string, Settore>(); private readonly collisi = new Set<string>(); private readonly pezzi = new Map<string, [Nastro, number][]>();
   private readonly geo = [specie(0), specie(1), specie(2)] as const; private readonly filo = ciuffo(); private readonly auto = [true, false].map((v) => [0, 1, 2, 3].map((t) => modelloAuto(t, v))); private readonly dettagli: Dettagli; private coda: [number, number][] = []; private centro = ''; private corrente: { g: Generator<void, void>; k: string } | null = null; private nuovi: THREE.Object3D[] = [];
-  private readonly mat = { arredo: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), segnali: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -180 })), soste: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), terreno: matSuolo({}), margini: matSuolo({ polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -15 }, false, {}, true), laterali: matStrada(1), prova: matStrada(2), foglie: matFoglie(), case: matCase(), muri: retinato(new THREE.MeshLambertMaterial({ vertexColors: true })), erba: matErba() };
+  private readonly ombraFoglie = matFoglieOmbra(); private readonly mat = { arredo: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), segnali: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -180 })), soste: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), terreno: matSuolo({}), margini: matSuolo({ polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -15 }, false, {}, true), laterali: matStrada(1), prova: matStrada(2), foglie: matFoglie(), case: matCase(), muri: matMuri(), erba: matErba() };
   readonly foro = { value: new THREE.Vector3(0, 0, 0) }; private readonly p = nuovoPunto(); private readonly c = new THREE.Color(); qualita: Qualita = { raggio: 5, erba: 0.6, fogliame: 1 };
   constructor(private readonly dati: Dati, private readonly suolo: Suolo, private readonly ostacoli: Ostacoli) {
     this.uso = new UsoSuolo(dati); suolo.pavimento = this.uso.pavimento; preparaUso(this.uso); this.paesaggio = new Paesaggio(dati, this.uso, suolo, LATO); this.dettagli = new Dettagli(dati, suolo, LATO);
@@ -47,7 +47,7 @@ export class Mondo {
   private piante(l: Albero[]): THREE.InstancedMesh[] {
     const o: THREE.InstancedMesh[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3();
     for (const sp of Object.keys(this.geo[2]) as Albero['specie'][]) {
-      const e = l.filter((a) => a.specie === sp); if (!e.length) continue; const w = new THREE.InstancedMesh(this.geo[2][sp], this.mat.foglie, e.length); w.userData['sp'] = sp;
+      const e = l.filter((a) => a.specie === sp); if (!e.length) continue; const w = new THREE.InstancedMesh(this.geo[2][sp], this.mat.foglie, e.length); w.userData['sp'] = sp; w.customDepthMaterial = this.ombraFoglie;
       e.forEach((a, i) => { const f = (a.tinta * 7919) % 1; w.setMatrixAt(i, m.compose(t.set(a.x, a.y - 0.1, a.z), q.setFromAxisAngle(su, a.giro), s.set(a.alto, a.alto * (0.88 + f * 0.24), a.alto))); this.c.set(sp === 'latifoglia' ? PALETTE.chiome[Math.floor(a.tinta * 6.99)]! : sp === 'vite' ? PALETTE.viti[(Math.round(this.uso.angolo(a.x, a.z) * 80) + (f > 0.8 ? 1 : 0)) % 4]! : PALETTE[sp]); this.c.offsetHSL((f - 0.5) * 0.02, 0, (f - 0.5) * 0.05); w.setColorAt(i, this.c); });
       w.castShadow = true; w.receiveShadow = true; w.computeBoundingSphere(); o.push(w);
     }
@@ -55,8 +55,8 @@ export class Mondo {
   }
   /** Ciuffi vicino alla strada, dove la camera li vede. */
   private *erba(c: number, r: number): Generator<void, THREE.InstancedMesh | null> {
-    const max = Math.round(5200 * this.qualita.erba), prove = max * 5, rnd = casuale(Math.imul(c, 9176) ^ Math.imul(r, 31337)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3(), l: THREE.Matrix4[] = [], p = this.p;
-    for (let i = 0; i < prove && l.length < max; i++) { if (i % 250 === 249) yield; const x = (c + rnd()) * LATO, z = (r + rnd()) * LATO, u = this.uso.in(x, z), a = rnd(), h = rnd(), g = rnd() * 6.28; if (u === USO.acqua || u === USO.roccia || u === USO.piazzale || (u === USO.coltivo && a > 0.25) || this.dettagli.occupato(x, z)) continue; this.suolo.punto(x, z, p); if (p.carreggiata < 0.7 || p.carreggiata > 20 || a < (p.carreggiata - 4) / 16) continue; const k = (0.26 + h * h * 0.42) * limita(0.55 + p.carreggiata * 0.2, 0.5, 1); l.push(m.compose(t.set(x, p.h - 0.04, z), q.setFromAxisAngle(su, g), s.set(k * 1.5, k, k * 1.5)).clone()); }
+    const max = Math.round(11000 * this.qualita.erba), prove = max * 5, rnd = casuale(Math.imul(c, 9176) ^ Math.imul(r, 31337)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3(), l: THREE.Matrix4[] = [], p = this.p;
+    for (let i = 0; i < prove && l.length < max; i++) { if (i % 250 === 249) yield; const x = (c + rnd()) * LATO, z = (r + rnd()) * LATO, u = this.uso.in(x, z), a = rnd(), h = rnd(), g = rnd() * 6.28; if (u === USO.acqua || u === USO.roccia || u === USO.piazzale || (u === USO.coltivo && a > 0.25) || this.dettagli.occupato(x, z)) continue; this.suolo.punto(x, z, p); if (p.carreggiata < 0.7 || p.carreggiata > 20 || a < (p.carreggiata - 6) / 14) continue; const k = (0.3 + h * h * 0.5) * limita(0.55 + p.carreggiata * 0.2, 0.5, 1); l.push(m.compose(t.set(x, p.h - 0.09, z), q.setFromAxisAngle(su, g), s.set(k * 1.6, k, k * 1.6)).clone()); }
     if (!l.length) return null; const w = new THREE.InstancedMesh(this.filo, this.mat.erba, l.length); l.forEach((e, i) => w.setMatrixAt(i, e)); w.receiveShadow = true; w.computeBoundingSphere(); return w;
   }
   private *crea(c: number, r: number): Generator<void, void> {

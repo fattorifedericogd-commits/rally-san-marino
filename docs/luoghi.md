@@ -18,6 +18,8 @@ Venti vedute note, confrontate con foto reali dallo stesso punto e corrette. Poi
 | Fonte | Uso | Licenza | Stato |
 |---|---|---|---|
 | OpenStreetMap | edifici, boschi, campi, muri | ODbL 1.0, attribuzione | in uso |
+| [KartaView](https://wiki.openstreetmap.org/wiki/KartaView) | facciate, superstrada, passerelle | CC BY-SA 4.0 | 1.435 foto della superstrada, usate solo per guardare e misurare |
+| Copernicus DEM GLO-30 | quote delle strade | uso libero con dicitura | in uso |
 | TINITALY 1.1, INGV | rilievo | CC BY 4.0, attribuzione | in uso |
 | Copernicus Sentinel-2 | colori del territorio | accesso libero e gratuito; dicitura da citare da verificare | raggiungibile |
 | Wikimedia Commons | aspetto dei luoghi | varia per ogni file, da annotare una per una | oggi rifiuta le richieste (429), da riprovare |

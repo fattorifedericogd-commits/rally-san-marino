@@ -7,9 +7,10 @@ import collections, hashlib, json, math, re
 from pathlib import Path
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import LinearOperator, cg, splu, spsolve
 from shapely import LineString, points, distance, line_locate_point, line_interpolate_point, get_x, get_y
-from comune import CFG, GREZZI, ORIGINE, USCITA, osm, proietta, quota, progressiva
+from comune import CFG, GREZZI, ORIGINE, USCITA, osm, proietta, quota, quota_glo30, progressiva
+from tracce import TRATTO, coppie
 
 _f = Path(__file__).parent / "misure.json"; MISURE = json.loads(_f.read_text()) if _f.exists() else None
 PASSO = CFG["passo_campioni_m"]; MAXD = CFG["scostamento_max_m"]; SEGNO = 6.0
@@ -168,16 +169,16 @@ def traverso(p, idx, dem):
     t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; n = np.stack([-t[:, 1], t[:, 0]], -1)
     return np.abs(dem(p + 10 * n) - dem(p - 10 * n)) / 20
 
-def altimetria(archi, p, idx, arco, T, dem=quota, **par):
+def altimetria(archi, p, idx, arco, T, misure=None):
     """Profilo più probabile su tutta la rete (stima a posteriori, un solo sistema lineare).
 
-    Dati: quota DEM con errore sigma = rumore verticale + errore orizzontale x pendenza trasversale del
-    versante, correlato lungo la strada per `correlazione_errore_m`.
+    Dati: due modelli del terreno, ognuno con errore sigma = rumore verticale + errore orizzontale x pendenza
+    trasversale del versante, correlato lungo la strada, e i dislivelli misurati dalle tracce GPS.
     Conoscenza a priori: la pendenza stradale è un processo con deviazione `sigma_pendenza` e
     lunghezza di correlazione `correlazione_pendenza_m`. Parametri unici per tutta la rete.
+    Restituisce (quote, quote TINITALY, campioni su ponti e gallerie, errore tipico di ogni traccia in punti di pendenza).
     """
-    c = {**CFG["altimetria"], **par}; n = len(p); h = dem(p)
-    s = lambda a, b: np.hypot(*(p[a] - p[b]).T)
+    c = CFG["altimetria"]; n = len(p); s = lambda a, b: np.hypot(*(p[a] - p[b]).T)
     D = rigidita(T, s(T[:, 0], T[:, 1]), s(T[:, 1], T[:, 2]), n)
     U = np.concatenate([v[:-1] for v in idx]); V = np.concatenate([v[1:] for v in idx]); ds = np.maximum(s(U, V), .1)
     r = np.arange(len(U)); q = 1 / np.sqrt(ds)
@@ -194,12 +195,25 @@ def altimetria(archi, p, idx, arco, T, dem=quota, **par):
         g = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p[v], axis=0).T))])
         for capo, dist in ((v[0], g), (v[-1], g[-1] - g)):
             if cieco[capo]: rampa[v] |= dist < c["rampa_ponte_m"]
-    sigma = np.hypot(c["sigma_dem_m"], c["sigma_orizzontale_m"] * traverso(p, idx, dem))
-    w0 = peso / (2 * c["correlazione_errore_m"] * sigma ** 2); w0[rampa] *= .05; w0[cieco] = 1e-9; w = w0
-    for _ in range(4):                               # Huber: i valori anomali oltre k sigma contano meno
-        z = spsolve((R + sp.diags(w)).tocsc(), w * h, permc_spec="MMD_AT_PLUS_A")
-        w = w0 * np.minimum(1, c["huber_sigma"] * sigma / np.maximum(np.abs(z - h), 1e-9))
-    return z, h, cieco
+    fonti = []
+    for nome, dem in (("tinitaly", quota), ("glo30", quota_glo30)):
+        k = c[nome]; h = dem(p); ok = np.isfinite(h); tr = np.nan_to_num(traverso(p, idx, dem), nan=.3)
+        sigma = np.hypot(k["sigma_m"], k["sigma_orizzontale_m"] * tr); w = ok * peso / (2 * k["correlazione_errore_m"] * sigma ** 2); w[rampa] *= .05; w[cieco] = 1e-9
+        fonti.append((np.where(ok, h, 0), sigma, w))
+    huber = lambda e, sg: np.minimum(1, c["huber_sigma"] * sg / np.maximum(np.abs(e), 1e-9)); W = [w for _, _, w in fonti]
+    noto = lambda: sum(w * h for w, (h, _, _) in zip(W, fonti))
+    for _ in range(3):                               # Huber: i valori anomali oltre k sigma contano meno
+        LU = splu((R + sp.diags(sum(W))).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0, options=dict(SymmetricMode=True)); z = LU.solve(noto()); W = [w * huber(z - h, sg) for h, sg, w in fonti]
+    m = coppie(p, idx) if misure is None else misure; errori = {}
+    if len(m):
+        k, i, j = m[:, 0].astype(int), m[:, 1].astype(int), m[:, 2].astype(int); d, dz = m[:, 3], m[:, 4]; t = c["tracce"]; e = np.abs((z[j] - z[i] - dz) / d * 100)
+        errori = {x: 1.48 * float(np.median(e[k == x])) for x in np.unique(k)}; sg = np.array([errori[x] for x in k]); usa = (sg < t["errore_max_punti"]) & (e < t["scarto_max_punti"]) & (i != j)
+        i, j, d, dz = i[usa], j[usa], d[usa], dz[usa]; sg = np.maximum(sg[usa], t["errore_min_punti"]) / 100 * TRATTO * np.sqrt(np.clip(d / TRATTO, .5, 2)); r = np.arange(len(i))
+        M = sp.csr_matrix((np.r_[-np.ones(len(i)), np.ones(len(i))], (np.tile(r, 2), np.r_[i, j])), (len(i), n)); G = 1 / sg ** 2; g = G
+        for _ in range(3):
+            K = (R + sp.diags(sum(W)) + M.T @ sp.diags(g) @ M).tocsr(); z, esito = cg(K, noto() + M.T @ (g * dz), x0=z, rtol=1e-8, maxiter=400, M=LinearOperator((n, n), LU.solve)); assert esito == 0, "altimetria non convergente"
+            W = [w * huber(z - h, s_) for h, s_, w in fonti]; g = G * huber(M @ z - dz, sg)
+    return z, fonti[0][0], cieco, errori
 
 def curvatura(p):
     a, b, c = p[:-2], p[1:-1], p[2:]
@@ -221,7 +235,7 @@ def identificativo(way, a, b):
 def main():
     d, W = carica(); archi = spezza(W)
     nodi, p, idx, arco, T = geometria(archi)
-    z, h, cieco = altimetria(archi, p, idx, arco, T)
+    z, h, cieco, tracce = altimetria(archi, p, idx, arco, T)
     nomi = {}; ea = []; bin_ = []; larg = []; q = np.round(np.column_stack([p, z]) * 100).astype(int)
     for (a, b, _, w), v in zip(archi, idx):
         nome = w["tags"].get("name"); i = nomi.setdefault(nome, len(nomi)) if nome else -1
@@ -233,7 +247,7 @@ def main():
     B = np.vstack(bin_); assert np.abs(B).max() < 32768
     USCITA.mkdir(parents=True, exist_ok=True); B.astype("<i2").tofile(USCITA / "grafo.bin"); np.concatenate(larg).astype("u1").tofile(USCITA / "larghezze.bin")
     (USCITA / "grafo.json").write_text(json.dumps(dict(crs=CFG["crs_locale"], origine=ORIGINE, osm=d.get("data") or d["osm3s"]["timestamp_osm_base"],
-        licenza="© OpenStreetMap contributors, ODbL 1.0 · quote TINITALY 1.1, INGV, CC BY 4.0", nomi=list(nomi), nodi=q[:len(nodi)].tolist(), archi=ea), ensure_ascii=False, separators=(",", ":")))
+        licenza="© OpenStreetMap contributors, ODbL 1.0 · quote TINITALY 1.1, INGV, CC BY 4.0, e Copernicus GLO-30, © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, forniti da COPERNICUS, Unione Europea ed ESA · pendenze dalle tracce GPS pubbliche di OpenStreetMap", nomi=list(nomi), nodi=q[:len(nodi)].tolist(), archi=ea), ensure_ascii=False, separators=(",", ":")))
     # misure per docs/dati.md
     lin = np.array([LineString(a[2]) for a in archi], object); s = np.concatenate([distance(points(p[v]), lin[i]) for i, v in enumerate(idx)])
     inv = np.concatenate([distance(points(a[2]), LineString(p[v])) for a, v in zip(archi, idx)])
@@ -241,6 +255,7 @@ def main():
     km = np.array([progressiva(p[v])[-1] for v in idx]) / 1000; res = (z - h)[~cieco]
     print(f"way {len(W)}  archi {len(archi)}  incroci {len(nodi)}  campioni {len(p)}  km {km.sum():.0f}")
     print(f"scostamento da OSM: max {s.max():.2f} m, p99 {np.percentile(s, 99):.2f}; vertici OSM dalla curva: max {inv.max():.2f}, p99 {np.percentile(inv, 99):.2f}")
+    print(f"tracce {len(tracce)}, buone {sum(e < CFG['altimetria']['tracce']['errore_max_punti'] for e in tracce.values())}")
     print(f"quota strada - DEM: std {res.std():.2f} m, p99 {np.percentile(np.abs(res), 99):.2f}, max {np.abs(res).max():.1f}")
     print(f"pendenza: p50 {np.median(pend):.1%} p99 {np.percentile(pend, 99):.1%} max {pend.max():.1%}; oltre 30%: {(pend > .3).sum()} segmenti")
     for k in ("misurata", "mezzeria", "strisce", "larghezza_osm", "fondo_osm"): print(k, f"{sum(l for l, a in zip(km, ea) if a[k]) / km.sum():.1%} dei km")

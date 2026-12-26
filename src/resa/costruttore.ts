@@ -29,3 +29,9 @@ export class Costruttore {
   }
   geometria(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.k, 3)); g.computeVertexNormals(); return g; }
 }
+/** Barra tra due punti qualsiasi, a sezione quadrata. */
+export function barra(o: Costruttore, a: Terna, b: Terna, s: number, col: number): void {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 1, h = Math.hypot(dx, dz), px: Terna = h > 0.01 ? [(-dz / h) * s, 0, (dx / h) * s] : [s, 0, 0], q: Terna = [(dy * px[2] - dz * px[1]) / l, (dz * px[0] - dx * px[2]) / l, (dx * px[1] - dy * px[0]) / l];
+  const p = (e: Terna, i: number, j: number): Terna => [e[0] + px[0] * i + q[0] * j, e[1] + px[1] * i + q[1] * j, e[2] + px[2] * i + q[2] * j], C = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+  for (let i = 0; i < 4; i++) { const [u, v] = C[i]!, [w, z] = C[(i + 1) % 4]!; o.quad(p(a, u, v), p(b, u, v), p(b, w, z), p(a, w, z), col); }
+}

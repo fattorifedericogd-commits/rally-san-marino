@@ -1,7 +1,8 @@
 """Test sui dati elaborati (non richiedono dati-grezzi, salvo dove indicato)."""
 import json
 import numpy as np, pytest
-from comune import GREZZI, Grafo, USCITA, normalizza, progressiva, terrarium_rgb
+from scipy.spatial import cKDTree
+from comune import GREZZI, Grafo, RADICE, USCITA, normalizza, progressiva, terrarium_rgb
 
 @pytest.fixture(scope="module")
 def g(): return Grafo()
@@ -62,7 +63,25 @@ def test_scostamento_da_osm(g):
 def test_larghezze(g):
     w = np.fromfile(USCITA / "larghezze.bin", "u1") / 10; n = [a["n"] + 1 for a in g.archi]; assert len(w) == sum(n) and w.min() >= 2.2 and w.max() <= 16
     k = np.r_[0, np.cumsum(n)]; med = lambda c: np.median(np.concatenate([w[k[i]:k[i + 1]] for i, a in enumerate(g.archi) if a["misurata"] and a["classe"] == c]))
-    assert 8.5 < med("primary") < 12 and 7 < med("tertiary") < 10 and 5 < med("unclassified") < 7       # due corsie vere sulle strade principali
+    assert 7 < med("tertiary") < 10 and 5 < med("unclassified") < 7       # due corsie vere sulle strade principali
+
+def test_superstrada(g):
+    """Due corsie per senso, e le due carreggiate non si toccano: in mezzo c'è lo spartitraffico."""
+    w = np.fromfile(USCITA / "larghezze.bin", "u1") / 10; k = np.r_[0, np.cumsum([a["n"] + 1 for a in g.archi])]; su = [i for i, a in enumerate(g.archi) if a["classe"] == "primary" and a["senso"] == 1]
+    P = np.concatenate([g.punti[i][:, :2] for i in su]); W = np.concatenate([w[k[i]:k[i + 1]] for i in su]); assert 7 < np.median(W) < 8.3 and W.min() >= 5.1
+    sp = json.loads((RADICE / "strumenti/spartitraffico.json").read_text())["linee"]; m = np.concatenate([np.reshape(l[1:], (-1, 2)) for l in sp]); d, j = cKDTree(P).query(m); assert len(m) > 1500 and (d - W[j] / 2 < 0).mean() < .03
 
 def test_file_paralleli():
     e = json.loads((USCITA / "edifici.json").read_text()); assert (USCITA / "tetti.bin").stat().st_size == 3 * len(e) and (USCITA / "alberi.bin").stat().st_size % 5 == 0
+
+def test_salite_di_riferimento(g):
+    """Lunghezza, pendenza media, 100 m più ripidi e dislivello delle quattro salite note entro le tolleranze di salite.json."""
+    from verifica_pendenze import misura
+    d = json.loads((RADICE / "strumenti/salite.json").read_text()); T = d["tolleranze"]
+    for s in d["salite"]:
+        m = misura(g, s); assert abs(m["max100"] - s["max100"]) <= T["max100_punti"] and abs(m["media"] - s["media"]) <= T["media_punti"] and abs(m["dislivello"] / s["dislivello"] - 1) <= T["dislivello"], s["nome"]
+
+def test_facciate():
+    """Ogni facciata rilevata finisce su un edificio diverso ed esistente."""
+    r = json.loads((USCITA / "facciate.json").read_text()); r = r if isinstance(r, list) else r["righe"]; n = len(json.loads((USCITA / "edifici.json").read_text())); i = [x[0] for x in r]
+    assert len(set(i)) == len(i) and min(i) >= 0 and max(i) < n and sum(x[1] >= 0 for x in r) >= 130

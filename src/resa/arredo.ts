@@ -1,17 +1,12 @@
 /** Arredo dei luoghi: pali, tralicci e cavi, fermate, distributori, semafori, monumenti, treno, rotonde. Tutto disegnato qui, con le posizioni di `dettagli.json`. */
+import { barriera, passerella } from './passerelle';
 import type { Cosa, Fili, Rotonda, Segno, Settore } from '../nucleo/dettagli';
 import type { Suolo } from '../nucleo/suolo';
-import { Costruttore, type Terna } from './costruttore';
+import { barra, Costruttore, type Terna } from './costruttore';
 import { PALETTE } from './palette';
 
 const ACCIAIO = 0x9a9ea6, SCURO = 0x3a3d45, BIANCO = 0xf4efe6, ROSSO = 0xc23b2c, BLU = 0x2f6fae, MARMO = 0xeee6d8, PIETRA = 0xc9b79c, BRONZO = 0x5f6b58, CORTEN = 0x9a4f2c, LEGNO = 0x8a6a4c, VERDE = 0x5f7a3a;
 const poligono = (n: number, r: number, y: number, fase = 0): [number, number][] => Array.from({ length: n }, (_, i) => { const a = fase + (i / n) * 6.2832; return [Math.sin(a) * r, y + Math.cos(a) * r]; });
-/** Barra tra due punti qualsiasi, a sezione quadrata. */
-export function barra(o: Costruttore, a: Terna, b: Terna, s: number, col: number): void {
-  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 1, h = Math.hypot(dx, dz), px: Terna = h > 0.01 ? [(-dz / h) * s, 0, (dx / h) * s] : [s, 0, 0], q: Terna = [(dy * px[2] - dz * px[1]) / l, (dz * px[0] - dx * px[2]) / l, (dx * px[1] - dy * px[0]) / l];
-  const p = (e: Terna, i: number, j: number): Terna => [e[0] + px[0] * i + q[0] * j, e[1] + px[1] * i + q[1] * j, e[2] + px[2] * i + q[2] * j], C = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
-  for (let i = 0; i < 4; i++) { const [u, v] = C[i]!, [w, z] = C[(i + 1) % 4]!; o.quad(p(a, u, v), p(b, u, v), p(b, w, z), p(a, w, z), col); }
-}
 /** Cartello su palo, rivolto verso chi arriva (direzione u). */
 function cartello(o: Costruttore, tipo: 'stop' | 'precedenza', u: number, v: number): void {
   o.cilindro(u, 0, v, 0.03, 2.55, ACCIAIO, 5); const s = (p: [number, number][]): [number, number][] => p.map(([a, b]) => [a + v, b]);
@@ -22,6 +17,7 @@ const DISEGNI: Record<string, (o: Costruttore, c: Cosa) => void> = {
   palo: (o) => { o.cilindro(0, 0, 0, 0.14, 8, 0xa3978a, 6, 0.09); o.blocco(0, 7.5, 0, 0.08, 0.08, 1.3, SCURO); for (const v of [-0.55, 0, 0.55]) o.cilindro(0, 7.58, v, 0.04, 0.14, BIANCO, 4); },
   traliccio: (o) => { const H = 21, q = (y: number, i: number): Terna => { const r = 1.35 * (1 - y / H) + 0.22; return o.punto(i === 0 || i === 3 ? -r : r, y, i < 2 ? -r : r); }; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; barra(o, q(-0.5, i), q(H, i), 0.06, ACCIAIO); for (let k = 0; k < 6; k++) barra(o, q((k * H) / 6, k & 1 ? i : j), q(((k + 1) * H) / 6, k & 1 ? j : i), 0.03, ACCIAIO); } for (const y of [15.5, 18, 20.5]) { barra(o, o.punto(0, y, -2.7), o.punto(0, y, 2.7), 0.07, ACCIAIO); for (const v of [-2.6, 2.6]) o.cilindro(0, y - 0.8, v, 0.06, 0.75, 0x6f8a86, 5); } },
   antenna: (o) => { o.cilindro(0, 0, 0, 0.35, 23, ACCIAIO, 8, 0.16); for (const y of [18, 21]) for (let i = 0; i < 3; i++) { const a = i * 2.094; o.blocco(Math.cos(a) * 0.5, y, Math.sin(a) * 0.5, 0.22, 1.8, 0.22, BIANCO); } o.blocco(1.2, 0, 0, 1.6, 2, 1.2, 0xc9c2b6); },
+  lampione_doppio: (o) => { o.cilindro(0, 0, 0, 0.1, 9, 0xa3a8ae, 6, 0.06); o.blocco(0, 8.95, 0, 0.09, 0.07, 3.1, 0xa3a8ae); for (const v of [-1.75, 1.75]) { o.blocco(0, 8.93, v, 0.34, 0.12, 0.95, 0x5a5f67); o.blocco(0, 8.9, v, 0.26, 0.04, 0.7, 0xffe9b8); } },
   lampione: (o) => { o.cilindro(0, 0, 0, 0.08, 7, SCURO, 6, 0.05); barra(o, o.punto(0, 6.95, 0), o.punto(1.1, 7.2, 0), 0.035, SCURO); o.blocco(1.25, 7.12, 0, 0.6, 0.1, 0.24, SCURO); o.blocco(1.25, 7.08, 0, 0.5, 0.04, 0.18, 0xffe9b8); },
   fermata: (o) => { o.cilindro(0, 0, 0, 0.035, 2.75, ACCIAIO, 5); o.blocco(0, 2.05, 0, 0.05, 0.66, 0.5, BLU); o.blocco(0, 2.35, 0, 0.06, 0.28, 0.34, BIANCO); o.blocco(0, 1.2, 0, 0.05, 0.6, 0.36, BIANCO); },
   fermata_tetto: (o) => { const v = 1.7; for (const s of [-v, v]) { o.blocco(-0.75, 0, s, 0.08, 2.4, 0.08, SCURO); o.blocco(0.45, 0, s, 0.08, 2.4, 0.08, SCURO); o.blocco(-0.15, 0.35, s, 1.1, 1.75, 0.03, 0x9db4b8); } o.blocco(-0.78, 0.35, 0, 0.03, 1.75, v * 2, 0x9db4b8); o.blocco(-0.1, 2.4, 0, 1.75, 0.12, v * 2 + 0.3, 0x4c5a68); o.blocco(-0.5, 0.42, 0, 0.4, 0.06, 2.6, LEGNO); for (const s of [-1, 1]) o.blocco(-0.5, 0, s, 0.3, 0.42, 0.06, SCURO); },
@@ -94,6 +90,6 @@ function isola(o: Costruttore, [col, ...p]: [string, ...number[]], suolo: Suolo)
 export function* arredo(s: Settore, suolo: Suolo, o: Costruttore, terra: Costruttore): Generator<void, void> {
   for (const [i, c] of s.cose.entries()) { DISEGNI[c.tipo]?.(o.posa(c.x, c.y, c.z, c.ax, c.az), c); if (i % 12 === 11) yield; }
   for (const t of s.segni) if (t.tipo === 'stop' || t.tipo === 'precedenza') { const [x, z] = fuori(t, suolo); cartello(o.posa(x, suolo.quota(x, z), z, -t.ax, -t.az), t.tipo, 0, 0); }
-  yield; for (const f of s.fili) filo(o, f); for (const q of s.parapetti) parapetto(o, q); yield; for (const r of s.rotonde) { rotonda(o, r, suolo, terra); yield; } for (const q of s.isole) { isola(o, q, suolo); yield; }
+  yield; for (const f of s.fili) filo(o, f); for (const q of s.parapetti) parapetto(o, q); for (const q of s.barriere) barriera(o, q); for (const q of s.ponti) passerella(o, q.tipo, q.punti, suolo); yield; for (const r of s.rotonde) { rotonda(o, r, suolo, terra); yield; } for (const q of s.isole) { isola(o, q, suolo); yield; }
 }
 const fuori = (t: Segno, suolo: Suolo): [number, number] => suolo.fuori(t.x - t.az * (t.semi + 0.5), t.z + t.ax * (t.semi + 0.5), 0.35);

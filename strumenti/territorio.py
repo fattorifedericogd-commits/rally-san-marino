@@ -36,8 +36,17 @@ def edifici():
         for n, p in enumerate(poligoni(e)):
             if R.contains(p.centroid): yield f"{e['type'][0]}{e['id']}/{n}", p.simplify(.3), h, t["building"]
 
+def rilievo(X, Y):
+    """TINITALY corretto con le quote delle strade (più precise, vedi grafo.py): la correzione è media locale e svanisce entro 60 m dalle strade."""
+    from scipy.ndimage import gaussian_filter
+    from comune import Grafo
+    Z = quota(np.stack([X, Y], -1)); g = Grafo(); P = np.concatenate([p for p, a in zip(g.punti, g.archi) if not a["ponte"] and not a["galleria"]]); e = P[:, 2] - quota(P[:, :2])
+    pedonale = np.concatenate([np.full(len(p), a["classe"] == "pedestrian") for p, a in zip(g.punti, g.archi) if not a["ponte"] and not a["galleria"]]); usa = ~pedonale | (np.abs(e) < 6)       # i sentieri sotto la cresta non abbassano la rupe
+    b = [np.r_[Y[:, 0] - 5, Y[-1, 0] + 5], np.r_[X[0] - 5, X[0, -1] + 5]]; n, d = (gaussian_filter(np.histogram2d(P[usa, 1], P[usa, 0], b, weights=w)[0], 1.5) for w in (e[usa], None))
+    return Z + n / (d + .005)
+
 def main():
-    x0, y0, x1, y1 = cornice(); X, Y = np.meshgrid(np.arange(x0, x1 + 1, 10), np.arange(y0, y1 + 1, 10)); Z = quota(np.stack([X, Y], -1))
+    x0, y0, x1, y1 = cornice(); X, Y = np.meshgrid(np.arange(x0, x1 + 1, 10), np.arange(y0, y1 + 1, 10)); Z = rilievo(X, Y)
     np.round(Z * 10).astype("<u2").tofile(USCITA / "terreno.bin"); R = box(x0, y0, x1, y1)
     spost = json.loads(f.read_text()) if (f := RADICE / "strumenti/spostamenti.json").exists() else {}; ed = []; stimati = 0       # da allinea_edifici.py
     for k, p, h, tipo in edifici():

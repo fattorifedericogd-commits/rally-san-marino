@@ -1,6 +1,7 @@
 /** Uso del suolo, vegetazione, muri ed edifici: dati per grafica e collisioni, generati in modo ripetibile. */
 import { TETTI, type Dati, type Edificio } from './dati';
 import { casuale } from './mate';
+import { facciata, PIANO, type Facciata } from './facciate';
 import type { Ostacoli } from './ostacoli';
 import { nuovoPunto, type Suolo } from './suolo';
 
@@ -40,9 +41,9 @@ export class UsoSuolo {
   angolo(x: number, z: number): number { const o = this.cella(x, z); return o < 0 ? 0 : (this.mappa[o + 1]! / 255) * Math.PI; }
 }
 
-export interface Albero { x: number; y: number; z: number; alto: number; specie: 'latifoglia' | 'cipresso' | 'cespuglio' | 'vite' | 'ulivo'; tinta: number; giro: number }
+export interface Albero { x: number; y: number; z: number; alto: number; specie: 'latifoglia' | 'cipresso' | 'cespuglio' | 'vite' | 'ulivo' | 'conifera'; tinta: number; giro: number }
 export interface Muro { tipo: 'muro' | 'guardrail' | 'recinto'; alto: number; /** x, y, z alternati */ punti: number[] }
-export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[]; /** centro storico: muri in conci di arenaria */ pietra?: boolean; /** ha un modello proprio al posto di quello generato */ modello?: 'porta' | 'palazzo' | 'basilica' }
+export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[]; /** centro storico: muri in conci di arenaria */ pietra?: boolean; /** quota del piano terra sul fronte strada, sopra `base` */ terra?: number; /** per ogni muro: guarda la strada */ fronte?: boolean[]; facciata?: Facciata; /** ha un modello proprio al posto di quello generato */ modello?: 'porta' | 'palazzo' | 'basilica' }
 export interface Contenuto { alberi: Albero[]; case: Casa[]; muri: Muro[] }
 const ALTEZZE: Record<string, [Muro['tipo'], number]> = { 'barrier=wall': ['muro', 1.1], 'barrier=retaining_wall': ['muro', 1.6], 'barrier=city_wall': ['muro', 4], 'barrier=guard_rail': ['guardrail', 0.75], 'barrier=fence': ['recinto', 1.1], 'barrier=handrail': ['recinto', 1] };
 
@@ -67,7 +68,7 @@ export class Paesaggio {
   private readonly case = new Map<string, Edificio[]>(); private readonly punti = new Map<string, [number, number, Albero['specie']][]>(); private readonly linee = new Map<string, [Muro['tipo'], number, number[]][]>();
   private readonly mura: number[];
   private casa(e: Edificio): Casa {
-    const k = casa(e, this.suolo), a = e[2] as number[], m = MONUMENTI.find(([, x, z]) => Math.abs(x - a[0]! / 10) < 0.3 && Math.abs(z + a[1]! / 10) < 0.3); if (dentro(this.mura, k.pianta[0]!, k.pianta[1]!)) k.pietra = true; if (!m) return k; k.modello = m[0]; k.pietra = true;
+    const k = casa(e, this.suolo), a = e[2] as number[], m = MONUMENTI.find(([, x, z]) => Math.abs(x - a[0]! / 10) < 0.3 && Math.abs(z + a[1]! / 10) < 0.3); if (dentro(this.mura, k.pianta[0]!, k.pianta[1]!)) { k.pietra = true; vesti(e, k); } if (!m) return k; k.modello = m[0]; k.pietra = true;
     if (m[0] === 'porta') { k.base = this.suolo.quota(PORTA.x, PORTA.z) - 2; k.alto = 13; k.pianta = []; } else k.alto = m[0] === 'palazzo' ? 24 : Math.max(k.alto, 14); return k;
   }
   constructor(private readonly dati: Dati, readonly uso: UsoSuolo, private readonly suolo: Suolo, readonly lato: number) {
@@ -88,7 +89,7 @@ export class Paesaggio {
     const metti = (x: number, z: number, specie: Albero['specie'], alto: number, spazio: number): void => { if (x < x0 || z < z0 || x >= x0 + lato || z >= z0 + lato) return; suolo.punto(x, z, p); if (p.bordo > spazio) o.push({ x, y: p.h, z, alto, specie, tinta: rnd(), giro: rnd() * 6.28 }); };
     // dove arriva la mappa delle chiome gli alberi sono quelli rilevati; un tronco che cadrebbe sulla strada si sposta sul ciglio
     let rilevati = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.dati.alberi.nel(c + i, r + j, () => rilevati++);
-    if (rilevati) this.dati.alberi.nel(c, r, (x, z, alto, s) => { const cesp = s === 2, d = cesp ? 0.9 : 1.6, v = rnd(); const b = suolo.punto(x, z, p).bordo; if (b < d) { if (b < -2.5) return; [x, z] = suolo.fuori(x, z, d + 0.1); } metti(x, z, cesp ? 'cespuglio' : s === 1 ? 'cipresso' : 'latifoglia', cesp ? 1.1 + v * 0.9 : Math.max(3.2, alto + v - 0.5), d - 0.2); });
+    if (rilevati) this.dati.alberi.nel(c, r, (x, z, alto, s) => { const cesp = s === 2, d = cesp ? 0.9 : 1.6, v = rnd(); const b = suolo.punto(x, z, p).bordo; if (b < d) { if (b < -2.5) return; [x, z] = suolo.fuori(x, z, d + 0.1); } metti(x, z, cesp ? 'cespuglio' : s === 1 ? (alto > 6 && Math.abs(Math.sin(x * 7.31 + z * 3.17) * 437.5) % 1 < 0.55 ? 'conifera' : 'cipresso') : 'latifoglia', cesp ? 1.1 + v * 0.9 : Math.max(3.2, alto + v - 0.5), d - 0.2); });
     for (const [x, z, s] of this.punti.get(`${c},${r}`) ?? []) { const h = rnd(); if (s === 'cespuglio') metti(x, z, s, 1.1 + h * 0.3, 0.5); else metti(x, z, s, 6 + h * 3, 1.4); }
     for (let x = x0; x < x0 + lato; x += passo) for (let z = z0; z < z0 + lato; z += passo) {
       const u = uso.in(x + 4, z + 4), a = rilevati && uso.in(x + 4, z + 4) !== USO.uliveto ? 1 : rnd(), jx = x + rnd() * passo, jz = z + rnd() * passo, h = rnd();
@@ -113,7 +114,7 @@ export class Paesaggio {
     return { alberi, case: case_, muri };
   }
   static ostacoli(k: Contenuto, o: Ostacoli): void { // cespugli, viti e recinti cedono
-    for (const t of k.alberi) if (t.specie !== 'cespuglio' && t.specie !== 'vite') o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: t.specie === 'cipresso' ? 0.3 : 0.12 + t.alto * 0.02, y0: t.y, y1: t.y + t.alto });
+    for (const t of k.alberi) if (t.specie !== 'cespuglio' && t.specie !== 'vite') o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: t.specie === 'cipresso' || t.specie === 'conifera' ? 0.3 : 0.12 + t.alto * 0.02, y0: t.y, y1: t.y + t.alto });
     for (const c of k.case) if (c.modello === 'porta') for (const v of [-1, 1]) { const { x, z, ax, az, semi: S, arco: w } = PORTA, q = (u: number, t: number): [number, number] => [x + ax * u - az * t * v, z + az * u + ax * t * v], P = [q(-S, w), q(S, w), q(S, S), q(-S, S)]; for (let i = 0; i < 4; i++) { const a = P[i]!, b = P[(i + 1) % 4]!; o.aggiungi({ tipo: 'parete', ax: a[0], az: a[1], bx: b[0], bz: b[1], y0: c.base, y1: c.base + c.alto }); } } else if (c.tipo === 'roof') for (const [x, z] of pilastri(c.pianta)) o.aggiungi({ tipo: 'tronco', x, z, r: 0.2, y0: c.base, y1: c.base + 3.2 }); else for (let p = c.pianta, i = 0, j = p.length - 2; i < p.length; j = i, i += 2) o.aggiungi({ tipo: 'parete', ax: p[j]!, az: p[j + 1]!, bx: p[i]!, bz: p[i + 1]!, y0: c.base, y1: c.base + c.alto });
     for (const { tipo, alto, punti: q } of k.muri) if (tipo !== 'recinto') o.aggiungi({ tipo: 'parete', ax: q[0]!, az: q[2]!, bx: q[3]!, bz: q[5]!, y0: Math.min(q[1]!, q[4]!) - 0.5, y1: Math.max(q[1]!, q[4]!) + alto });
   }
@@ -129,6 +130,18 @@ export function casa(e: Edificio, suolo: Suolo): Casa {
   }
   for (let i = 0, j = pianta.length - 2; i < pianta.length; j = i, i += 2) area += pianta[j]! * pianta[i + 1]! - pianta[i]! * pianta[j + 1]!;
   if (area < 0) { const q: number[] = []; for (let i = pianta.length - 2; i >= 0; i -= 2) q.push(pianta[i]!, pianta[i + 1]!); pianta.splice(0, pianta.length, ...q); }
-  return { base: basso - 0.6, alto: Math.max(alto - basso, 0) + 0.6 + (dm ? dm / 10 : altezzaStimata(Math.abs(area) / 2)), tipo, stimata: !dm, tetto: TETTI.get(e), pianta };
+  const n = pianta.length / 2, vie: number[] = [], k: Casa = { base: basso - 0.6, alto: Math.max(alto - basso, 0) + 0.6 + (dm ? dm / 10 : altezzaStimata(Math.abs(area) / 2)), tipo, stimata: !dm, tetto: TETTI.get(e), pianta }; let min = Infinity, quale = 0, lungo = 0;
+  // fronte: i muri che guardano la strada più vicina; il piano terra sta alla loro quota
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = pianta[i * 2]!, az = pianta[i * 2 + 1]!, dx = pianta[j * 2]! - ax, dz = pianta[j * 2 + 1]! - az, l = Math.hypot(dx, dz) || 1; suolo.punto(ax + dx / 2 + (dz / l) * 3, az + dz / 2 - (dx / l) * 3, p); const v = l < 2.2 ? Infinity : p.bordo; vie.push(v); if (v < min - 0.5 || (v < min + 0.5 && l > lungo)) { min = Math.min(v, min); quale = i; lungo = l; } }
+  k.fronte = vie.map((v, q) => q === quale || v < Math.min(min + 3, 28)); let t = Infinity, su = -Infinity, media = 0, quanti = 0; for (let i = 0; i < n; i++) if (k.fronte[i]) { const j = (i + 1) % n; const h = suolo.quota((pianta[i * 2]! + pianta[j * 2]!) / 2, (pianta[i * 2 + 1]! + pianta[j * 2 + 1]!) / 2); t = Math.min(t, h); su = Math.max(su, h); media += h; quanti++; } t = Math.abs(area) > 900 ? Math.min(t + 1.8, su - 0.1) : Math.min(t + 0.9, media / quanti); k.terra = Math.max(0.15, t - k.base);
+  vesti(e, k); return k;
+}
+/** Il tetto misurato è in laterizio, oppure lo si suppone dal tipo. */
+export const inCoppi = (tetto: number | undefined, tipo: string): boolean => (tetto === undefined ? !(tipo === 'industrial' || tipo === 'warehouse' || tipo === 'roof') : (tetto >> 16) > (tetto & 255) * 1.22);
+export const semeCasa = (p: number[]): number => Math.abs(Math.sin(p[0]! * 12.9 + p[1]! * 78.2) * 43758.5) % 1;
+/** Assegna la facciata e, dove i piani sono stati contati, l'altezza che ne deriva. */
+export function vesti(e: Edificio, k: Casa): void {
+  let area = 0; const q = k.pianta; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) area += q[j]! * q[i + 1]! - q[i]! * q[j + 1]!;
+  const t = k.terra ?? 0.6, f = facciata(e, { alto: k.alto - t, area: Math.abs(area) / 2, tipo: k.tipo, coppi: inCoppi(k.tetto, k.tipo), pietra: !!k.pietra, seme: semeCasa(q) }); k.facciata = f; if (f.muro === 3 && f.terra === 2 && k.stimata) k.alto = Math.max(k.alto - altezzaStimata(Math.abs(area) / 2) + 3.5, t + 6); else if (f.rilevata && k.stimata) k.alto = Math.max(k.alto - altezzaStimata(Math.abs(area) / 2) + 2.6, t + f.piani * PIANO + 0.35);
 }
 export const altezzaStimata = (a: number): number => (a < 35 ? 2.8 : a < 90 ? 5 : a > 900 ? 8 : 6.4);

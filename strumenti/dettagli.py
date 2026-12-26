@@ -101,6 +101,8 @@ def main():
     for e in json.loads((GREZZI / "osm/strade.json").read_text())["elements"]: tag.setdefault(e["id"], {}).update(e.get("tags") or {})   # lo stesso tratto può comparire due volte
     D["marciapiedi"] = [[a["id"], {"both": 3, "left": 1, "right": 2}[s]] for a in g.archi if (s := tag.get(a["way"], {}).get("sidewalk")) in ("both", "left", "right")]
     linee += [["guardrail", *[dm(v) for v in q]] for q in json.loads((RADICE / "strumenti/guardrail.json").read_text())]
+    sp = json.loads((RADICE / "strumenti/spartitraffico.json").read_text()); linee += [[l[0], *[dm(v) for v in l[1:]]] for l in sp["linee"]]; punti += [["lampione_doppio", dm(x), dm(y), g] for x, y, g in sp["lampioni"]]
+    linee += [["ponte_confine", *[dm(v) for v in (2661.1, 4714.3, 2682.7, 4701.8)]], ["ponte_traliccio", *[dm(v) for v in (1633.2, 3266.1, 1594.5, 3281.0)]]]   # passerelle pedonali: estremi da OSM
     # isole spartitraffico: vuoti piccoli chiusi tra le carreggiate misurate; colore mediano nella foto, ridotto a prato, chiaro o rosato
 
     fasce = []

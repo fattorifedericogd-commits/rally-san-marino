@@ -7,7 +7,11 @@ Aggiornato alla fase 1. I numeri vengono dagli script in `strumenti/`, eseguiti 
 | Dato | Fonte | Licenza | Esito |
 |---|---|---|---|
 | Strade, edifici, suolo, confine | OpenStreetMap, Overpass API | ODbL, attribuzione obbligatoria | `overpass-api.de` interrompe la connessione da questo ambiente: usati server Overpass alternativi, con gli stessi dati OSM |
-| Quote | TINITALY 1.1, INGV, tessera `w48575_s10`, 10 m | CC BY 4.0 | **scelta** |
+| Quote, forma del rilievo | TINITALY 1.1, INGV, tessera `w48575_s10`, 10 m | CC BY 4.0 | in uso |
+| Quote delle strade | Copernicus DEM GLO-30, 30 m, [catalogo aperto AWS](https://registry.opendata.aws/copernicus-dem/) | uso libero con dicitura, riportata in `grafo.json` e nel menu | in uso insieme a TINITALY |
+| Pendenze delle strade | tracce GPS pubbliche con quota caricate su [OpenStreetMap](https://www.openstreetmap.org/traces) | dati OSM. Le tracce non sono nel deposito, si usano solo i dislivelli | 84 utili, 41 abbastanza precise |
+| Quote, sola verifica | modello regionale a 5 m, Regione Emilia-Romagna, servizio WCS `dtm5x5` | nessun vincolo dichiarato nel servizio | preciso solo **fuori** confine: dentro San Marino è riempito con dati grossolani. Mai usato nel calcolo |
+| Facciate, superstrada, passerelle | foto stradali [KartaView](https://kartaview.org), sequenze 6411865 e 6411929, dicembre 2022 | CC BY-SA 4.0 secondo la [pagina OSM](https://wiki.openstreetmap.org/wiki/KartaView), termini originali non raggiunti | solo per guardare e misurare: nessuna immagine nel gioco né nel deposito |
 | Quote, confronto | Terrain Tiles AWS (Terrarium, zoom 14) | varie, vedi AWS | scartata |
 | Larghezza e asse delle strade, segnaletica, colore dei tetti, posizione degli edifici, piazzali, arbusti | Ortofoto AGEA 2023 e 2020, 20 cm, servizio WMS della Regione Emilia-Romagna | **condizioni d'uso da verificare**: non ho trovato una licenza aperta esplicita | usate solo per misurare: nessuna immagine è nel gioco né nel deposito |
 | Alberi | CHMv2, altezza delle chiome a 1 m, Meta e World Resources Institute | CC BY 4.0 | in uso |
@@ -60,43 +64,42 @@ Aggiornato alla fase 1. I numeri vengono dagli script in `strumenti/`, eseguiti 
 
 ## Profilo altimetrico
 
-La quota letta dal modello a 10 m è sbagliata di metri a mezza costa. `grafo.py` calcola il profilo più probabile su tutta la rete in un solo sistema:
+Dentro San Marino nessun modello pubblico del terreno è preciso quanto serve a una strada. `grafo.py` calcola il profilo più probabile su tutta la rete in un solo sistema, con tre fonti:
 
-- l'incertezza di ogni quota cresce con la pendenza del versante *di traverso* alla strada;
-- la pendenza stradale ha una variabilità tipica (8%, correlata su 80 m);
-- i valori anomali pesano meno (Huber), ponti e gallerie non leggono il terreno;
-- gli incroci sono incognite condivise, quindi le quote coincidono.
+- **TINITALY e Copernicus GLO-30** danno la quota generale. L'incertezza cresce con la pendenza del versante *di traverso* alla strada;
+- **le tracce GPS** (`tracce.py`) danno la pendenza: da ognuna si prendono i dislivelli su tratti di circa 80 m, mai la quota assoluta. Il peso dipende da quanto la traccia è coerente con i modelli, quelle oltre 3,2 punti di errore tipico sono escluse;
+- la pendenza stradale ha una variabilità tipica (8%, correlata su 100 m), i valori anomali pesano meno (Huber), ponti e gallerie non leggono il terreno, gli incroci sono incognite condivise.
 
-I parametri sono gli stessi per tutta la rete e sono **valori di giudizio**, non misure. Sono state provate 18 combinazioni e due formulazioni guardando anche le salite di riferimento. Lunghezza, media e dislivello rientrano con quasi tutte; il tratto più ripido delle tre salite verso Città con nessuna.
-Rispetto al terreno la strada si scosta in media (dev. std) di 1,5 m, con massimo 17 m in pochi vicoli e sterrate sotto la rupe: scarpate, trincee e muri della fase 2 dovranno assorbirlo.
+I pesi sono unici per tutta la rete, in `config.json`, scelti tra otto combinazioni guardando le tre tracce più precise e il modello regionale fuori confine. Le salite di riferimento non sono state usate per sceglierli. Nessuna quota è corretta a mano.
+
+`territorio.py` porta poi il terreno sulle quote delle strade: la correzione svanisce entro 60 m e non tocca la rupe del Titano. Scarto mediano tra strada e terreno: da 0,61 a circa 0,2 m.
 
 ## Verifica delle pendenze
 
+La prima versione usava solo TINITALY e sbagliava molte pendenze: Federico se n'è accorto giocando.
+
+**Prova indipendente** (`verifica_tracce.py`): si ricalcola tutto senza una traccia precisa e poi la si usa come metro. Errore di pendenza su tratti di 80 m dentro San Marino, in punti percentuali, valore tipico:
+
+| Traccia esclusa | Tratti | Prima versione | Ora |
+|---|---|---|---|
+| 891394 | 676 | 3,5 | 1,5 |
+| 1852718 | 734 | 3,6 | 1,6 |
+| 1262062 | 239 | 3,1 | 1,4 |
+
+Le tre tracce concordano tra loro entro 1–1,7 punti, quindi una parte dell'errore residuo è loro. Fuori confine, contro il modello regionale a 5 m, l'errore tipico passa da 1,9 a circa 1,0 punti.
+
+**Salite di riferimento:**
+
 | Salita | Lunghezza (rif.) | Media (rif.) | 100 m più ripidi (rif.) | Dislivello (rif.) | Esito |
 |---|---|---|---|---|---|
-| Dogana → Città | 11.80 km (11.9) | 5.3% (5.2) | 23.0% (11.4) | 624 m (617) | fuori: max100 |
-| Gualdicciolo → Città | 10.01 km (10.1) | 5.6% (5.5) | 23.0% (11.3) | 557 m (553) | fuori: max100 |
-| Faetano → Città, via Corianino | 10.30 km (10.4) | 5.3% (5.1) | 23.0% (11.1) | 545 m (536) | fuori: max100 |
-| Montemaggio, via Strada del Lavoro | 3.55 km (3.5) | 8.6% (8.9) | 18.8% (17.4) | 306 m (317) | rientra |
+| Dogana → Città | 11.80 km (11.9) | 5.1% (5.2) | 11.5% (11.4) | 606 m (617) | rientra |
+| Gualdicciolo → Città | 10.01 km (10.1) | 5.4% (5.5) | 11.5% (11.3) | 545 m (553) | rientra |
+| Faetano → Città, via Corianino | 10.30 km (10.4) | 5.1% (5.1) | 11.6% (11.1) | 525 m (536) | rientra |
+| Montemaggio, via Strada del Lavoro | 3.55 km (3.5) | 8.8% (8.9) | 16.2% (17.4) | 314 m (317) | rientra |
 
-Tratti di 100 m oltre la tolleranza:
-- Dogana → Città, km 11.69, Via Francesco Maccioni: 23.0%. 10 m di spostamento laterale cambiano la quota DEM di 6.9 m
-- Dogana → Città, km 9.14, Via Piana: 15.5%. 10 m di spostamento laterale cambiano la quota DEM di 2.2 m
-- Gualdicciolo → Città, km 9.89, Via Francesco Maccioni: 23.0%. 10 m di spostamento laterale cambiano la quota DEM di 6.9 m
-- Gualdicciolo → Città, km 7.35, Via Piana: 15.5%. 10 m di spostamento laterale cambiano la quota DEM di 2.2 m
-- Faetano → Città, via Corianino, km 10.18, Via Francesco Maccioni: 23.0%. 10 m di spostamento laterale cambiano la quota DEM di 6.9 m
-- Faetano → Città, via Corianino, km 1.16, Strada dei Seralli: 16.0%. 10 m di spostamento laterale cambiano la quota DEM di 2.8 m
-- Faetano → Città, via Corianino, km 7.64, Via Piana: 15.5%. 10 m di spostamento laterale cambiano la quota DEM di 2.2 m
-- Faetano → Città, via Corianino, km 5.71, Strada Quinta Gualdaria: 14.5%. 10 m di spostamento laterale cambiano la quota DEM di 0.9 m
+Tutte e quattro rientrano. Il percorso Dogana → Città richiede anche Via Venticinque Marzo, assente nell'elenco iniziale ma presente nella traccia di riferimento.
 
-**Tre salite su quattro non rientrano nella tolleranza sui 100 m più ripidi.** Le altre misure rientrano tutte. Causa:
-
-- **Via Francesco Maccioni (23%)**: ultimi metri delle tre salite verso Città. Viale Onofri e Via Maccioni corrono quasi parallele su un versante del 50–60%, probabilmente sostenute da muri. La griglia a 10 m non li distingue e 10 m di errore laterale spostano la quota di circa 7 m. Il dato qui è inaffidabile.
-- **Via Piana, Strada dei Seralli, Strada Quinta Gualdaria (14–16%)**: superano di poco la soglia. Ondulazioni del modello più estese della regolarizzazione. Non è dimostrato quale delle due fonti abbia ragione.
-
-Nessuna quota è stata corretta a mano. Un rilievo locale (traccia GPS barometrica o cartografia ufficiale sammarinese) risolverebbe il punto.
-
-Il percorso Dogana → Città richiede anche Via Venticinque Marzo, assente nell'elenco iniziale ma presente nella traccia di riferimento.
+**Limiti**: le strade secondarie dove non passa nessuna traccia precisa si basano solo sui due modelli, con errore tipico stimato di circa 1,8 punti, di più sui tratti brevi e sotto la rupe. I vicoli pedonali di Città restano i meno affidabili.
 
 ## Prove speciali
 
@@ -104,12 +107,12 @@ Verso, partenza e arrivo sono **ricostruiti**: gli estremi sono scelti tra gli i
 
 | Prova | Lunghezza | Rif. | Scarto | Salita / discesa | 100 m più ripidi | Sterrato | Fuori elenco |
 |---|---|---|---|---|---|---|---|
-| I Laghi | 3.87 km | 3.9 | -1% | 174 / 217 m | 18% / -17% | 0 m | 20 m |
-| Chiesanuova | 7.61 km | — | — | 408 / 256 m | 22% / -15% | 0 m | 385 m |
-| La Casa | 13.03 km | 9.58 | +36% | 505 / 511 m | 18% / -19% | 0 m | 53 m |
-| Piandavello | 6.34 km | 6.33 | +0% | 384 / 152 m | 23% / -15% | 477 m | 813 m |
-| Le Tane | 7.46 km | 7.36 | +1% | 269 / 206 m | 13% / -21% | 0 m | 0 m |
-| The Legend | 5.37 km | 5.87 | -9% | 265 / 162 m | 20% / -15% | 221 m | 7 m |
+| I Laghi | 3.86 km | 3.9 | -1% | 167 / 210 m | 19% / -18% | 0 m | 20 m |
+| Chiesanuova | 7.61 km | — | — | 388 / 244 m | 20% / -16% | 0 m | 385 m |
+| La Casa | 13.00 km | 9.58 | +36% | 491 / 497 m | 20% / -20% | 0 m | 53 m |
+| Piandavello | 6.33 km | 6.33 | -0% | 383 / 149 m | 24% / -14% | 477 m | 811 m |
+| Le Tane | 7.46 km | 7.36 | +1% | 270 / 203 m | 14% / -17% | 0 m | 0 m |
+| The Legend | 5.37 km | 5.87 | -9% | 244 / 140 m | 18% / -11% | 220 m | 7 m |
 
 - **I Laghi**: Strada Ca' Barigone 988 m → Strada dei Laghi 469 m → Strada dei Bugari 613 m → Strada di Casampino 748 m → Strada Nona Gualdaria 20 m → Strada di San Michele 1027 m. Assenti in OSM: nessuna. In elenco ma non percorse: nessuna. Tutte le strade nell'ordine dell'ordinanza.
 - **Chiesanuova**: Costa del Santo 639 m → Strada Prima Gualdaria 2551 m → Strada del Lavoro 122 m → Ponte dei Mulini 26 m → Strada la Venezia 1826 m → (unclassified senza nome) 161 m → Via Solaiolo 224 m → Strada dell'Olmeda 859 m → Strada del Pero Rosso 242 m → Via dei Faggi 965 m. Assenti in OSM: ['Piazza Salvatore Conti']. In elenco ma non percorse: [['Via A. Barbieri', 'Via Andrea Barbieri']]. Via A. Barbieri è laterale rispetto a Strada dell'Olmeda: includerla richiede oltre 600 m in più fuori elenco. Piazza Salvatore Conti non è in OSM.
@@ -142,7 +145,11 @@ File `public/dati/dettagli.json`, prodotto da `strumenti/dettagli.py`. Elementi 
 | Isole spartitraffico (260) | vuoti chiusi fra le carreggiate misurate | colore ridotto a tre tinte: chiaro, verde, asfalto |
 | Rotatorie (32) | raggi, corona e contenuto letti a occhio | tre sculture viste solo dall'alto, forma incerta: Borgo Maggiore, Murata, Fiorentino |
 | Marciapiedi (177) | OSM | gli altri mancano |
-| Guardrail (27 tratti, 1,5 km) | verificati a occhio uno per uno lungo le prove e su alcuni tratti principali | il resto del territorio non è rilevato. Il riconoscimento automatico è stato scartato: troppi errori |
+| Spartitraffico della superstrada (14,1 km) | `superstrada.py`: presenza su tutte le carreggiate separate confermata da Federico, tipo letto dalle foto | copre il 92,2% dei tratti a carreggiate separate, 7,7% sono incroci, rotatorie e attraversamenti, 0,1% è scoperto. Cemento solo a nord del ponte di confine |
+| Larghezza della superstrada | distanza misurata tra gli assi meno 0,9 m di spartitraffico | sostituisce il valore generico di 10,4 m, che sovrapponeva le carreggiate. Mediana 7,7 m, due corsie per senso |
+| Lampioni doppi (227) | presenza dalle foto | passo di 33 m stimato |
+| Ponte di confine e passerella a traliccio di Serravalle | estremi OSM, forma dalle foto | altezza della torre (27 m) e luce libera stimate |
+| Guardrail laterali (27 tratti, 1,5 km) | verificati a occhio uno per uno lungo le prove e su alcuni tratti principali | il resto del territorio non è rilevato. Il riconoscimento automatico è stato scartato: troppi errori |
 | Semafori, fermate, distributori, pali, tralicci, funivia | OSM | modelli semplificati |
 | Insegne (280) | nomi e posizioni OSM | solo nome in carattere neutro, nessun marchio. Collocate sulla facciata più vicina alla strada |
 | Auto in sosta (11.058) | riconosciute sull'ortofoto da una rete addestrata su questo territorio, `auto_foto.py` | circa 85% delle auto visibili nei sei riquadri controllati a occhio. Fronte e retro non si distinguono, la tinta è ridotta a poche classi |
@@ -160,7 +167,10 @@ Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza del
 
 - **Allestimento della prova**: balle, nastri, cartelli, archi e pubblico sono di gioco, collocati fuori dalla carreggiata.
 - **Vegetazione**: specie e colori autunnali sono interpretati, OSM non li riporta.
-- **Facciate**: finestre e colori dei muri sono generati.
+- **Facciate rilevate** (`facciate.json`): 132 edifici lungo la superstrada, da Dogana a Città, con colore, piani, balconi, oscuranti e piano terra letti dalle foto. In 88 casi il colore è misurato anche sui pixel, con l'esposizione compensata.
+- **Facciate da insegna**: 196 edifici hanno il tipo dedotto dall'attività (supermercato, scuola, albergo, negozio), il colore è stimato.
+- **Tutte le altre facciate sono stime**: tinta estratta dai colori rilevati, piani dall'altezza. Ricavare il colore dei muri dalle ortofoto è stato provato e scartato: nessuna correlazione utile con i 132 rilevati.
+- **Conifere**: 55% dei sempreverdi oltre 6 m, quota stimata dalle foto.
 - **Muri lungo la strada**: tracciato OSM, altezza stimata se manca.
 - **Monte Titano**: cosa è dato e cosa è stima in `docs/luoghi.md`.
 
@@ -168,4 +178,4 @@ Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza del
 
 - Gallerie con modello proprio e guardrail sul resto del territorio (fase 4).
 - Quote oltre l'area attuale per calanchi, costa di Rimini e mare (fase 4).
-- Tratto finale delle salite verso Città, vedi sopra.
+- Colori reali degli edifici fuori dalla superstrada: servono altre foto, per esempio Mapillary con una chiave gratuita.

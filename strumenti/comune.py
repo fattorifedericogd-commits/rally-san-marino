@@ -36,6 +36,21 @@ def quota(p):
     if (h < -100).any(): raise ValueError("celle vuote nel DEM")
     return h.reshape(p.shape[:-1]).astype(float)
 
+@lru_cache
+def _glo():
+    import rasterio
+    out = []
+    for f in sorted((GREZZI / "glo30").glob("*.tif")):
+        with rasterio.open(f) as d: out.append((d.read(1), d.transform))
+    return out
+
+def quota_glo30(p):
+    """Quota Copernicus GLO-30 (superficie, 30 m). NaN dove manca."""
+    lo, la = geografiche(p); r = np.full(np.shape(lo), np.nan)
+    for a, t in _glo():
+        v = map_coordinates(a, [((la - t.f) / t.e - .5).ravel(), ((lo - t.c) / t.a - .5).ravel()], order=1, cval=np.nan).reshape(np.shape(lo)); r = np.where(np.isfinite(v), v, r)
+    return r
+
 def terrarium_rgb(r, g, b):
     return r * 256.0 + g + b / 256.0 - 32768.0
 

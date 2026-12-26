@@ -19,11 +19,12 @@ export interface Segno extends Posto { tipo: TipoStriscia | 'stop' | 'precedenza
 export interface Insegna extends Posto { nome: string; tipo: string; largo: number }
 export interface Sosta extends Posto { lungo: number; colore: number }
 export interface Fili { tipo: string; punti: number[] }
-export interface Settore { cose: Cosa[]; segni: Segno[]; insegne: Insegna[]; rotonde: Rotonda[]; auto: Sosta[]; stalli: number[][]; marciapiedi: number[][]; fili: Fili[]; parapetti: number[][]; isole: [string, ...number[]][] }
+export interface Barriera { tipo: string; punti: number[] }
+export interface Settore { barriere: Barriera[]; ponti: Fili[]; cose: Cosa[]; segni: Segno[]; insegne: Insegna[]; rotonde: Rotonda[]; auto: Sosta[]; stalli: number[][]; marciapiedi: number[][]; fili: Fili[]; parapetti: number[][]; isole: [string, ...number[]][] }
 
-const ALTI: Record<string, number> = { palo: 8, traliccio: 21, antenna: 24, lampione: 7, semaforo: 3.4, autovelox: 1.9, fermata: 2.7, fontana: 1, statua: 2.6, busto: 1.9, stele: 2.2, liberta: 5.5, posta: 1.3, sbarra: 1.1 };
+const ALTI: Record<string, number> = { palo: 8, traliccio: 21, antenna: 24, lampione: 7, lampione_doppio: 9, semaforo: 3.4, autovelox: 1.9, fermata: 2.7, fontana: 1, statua: 2.6, busto: 1.9, stele: 2.2, liberta: 5.5, posta: 1.3, sbarra: 1.1 };
 const RAGGI: Record<string, number> = { traliccio: 1.3, antenna: 0.9, fontana: 1.1, statua: 0.6, busto: 0.35, stele: 0.5, liberta: 1.3 };
-const vuoto = (): Settore => ({ cose: [], segni: [], insegne: [], rotonde: [], auto: [], stalli: [], marciapiedi: [], fili: [], parapetti: [], isole: [] });
+const vuoto = (): Settore => ({ cose: [], segni: [], insegne: [], rotonde: [], auto: [], stalli: [], marciapiedi: [], fili: [], parapetti: [], isole: [], barriere: [], ponti: [] });
 
 export class Dettagli {
   private readonly m = new Map<string, Settore>(); private readonly p: Punto = nuovoPunto(); readonly file: FileDettagli;
@@ -42,6 +43,8 @@ export class Dettagli {
     for (const [tipo, ...q] of d.linee) for (let i = 0; i + 3 < q.length; i += 2) {
       const ax = q[i]! / 10, az = -q[i + 1]! / 10, bx = q[i + 2]! / 10, bz = -q[i + 3]! / 10, l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue;
       if (tipo.startsWith('cavi') || tipo === 'funivia') { this.in((ax + bx) / 2, (az + bz) / 2).fili.push({ tipo, punti: [ax, az, bx, bz] }); continue; }
+      if (tipo.startsWith('ponte')) { this.in((ax + bx) / 2, (az + bz) / 2).ponti.push({ tipo, punti: [ax, az, bx, bz] }); continue; }
+      if (tipo === 'newjersey' || tipo === 'spartitraffico' || tipo === 'guardrail') { const n = Math.ceil(l / 4); for (let k = 0; k < n; k++) { const f = (t: number): number[] => [ax + ((bx - ax) * t) / n, az + ((bz - az) * t) / n]; this.in(...(f(k + 0.5) as [number, number])).barriere.push({ tipo, punti: [...f(k), ...f(k + 1)] }); } continue; }
       if (tipo !== 'marciapiede') continue; const n = Math.ceil(l / 4); for (let k = 0; k < n; k++) { const u = k / n, v = (k + 1) / n, nx = (-(bz - az) / l) * 0.75, nz = ((bx - ax) / l) * 0.75, f = (t: number, s: number): number[] => [ax + (bx - ax) * t + nx * s, az + (bz - az) * t + nz * s]; this.in(ax + (bx - ax) * u, az + (bz - az) * u).marciapiedi.push([...f(u, -1), ...f(v, -1), ...f(v, 1), ...f(u, 1)]); }
     }
     const perId = new Map(d.marciapiedi);
@@ -58,12 +61,14 @@ export class Dettagli {
   *settore(c: number, r: number): Generator<void, Settore | null> {
     const g = this.m.get(`${c},${r}`); if (!g) return null; const { suolo, p } = this, h = (x: number, z: number): number => suolo.punto(x, z, p).h, o = vuoto(), sposta = <T extends Posto>(t: T, d: number): T => { const [x, z] = suolo.fuori(t.x, t.z, d); return { ...t, x, z, y: h(x, z) }; };
     o.segni = g.segni.map((t) => ({ ...t, y: h(t.x, t.z) })); yield;
-    o.cose = g.cose.map((t) => (t.tipo === 'pompe' || t.tipo === 'vagone' ? sposta(t, t.tipo === 'vagone' ? 1.5 : 1.2) : sposta(t, 0.3 + (RAGGI[t.tipo] ?? 0.1)))); yield;
+    o.cose = g.cose.map((t) => (t.tipo === 'lampione_doppio' ? { ...t, y: h(t.x, t.z) } : t.tipo === 'pompe' || t.tipo === 'vagone' ? sposta(t, t.tipo === 'vagone' ? 1.5 : 1.2) : sposta(t, 0.3 + (RAGGI[t.tipo] ?? 0.1)))); yield;
     o.insegne = g.insegne.map((t) => { const fila = t.y, [x, z] = suolo.fuori(t.x, t.z, 0.35); return { ...t, x: x + t.ax * 0.12, z: z + t.az * 0.12, y: h(x, z) + (t.tipo === 'grande' ? 4.1 : 2.75) + fila * 0.85 }; }); yield;
     o.rotonde = g.rotonde; o.isole = g.isole.filter((q) => suolo.punto((q[1] as number) / 10, -(q[2] as number) / 10, p).prova > 0.3); o.stalli = g.stalli.filter(([a, b, e, f]) => suolo.punto(a!, b!, p).carreggiata > 0 && suolo.punto(e!, f!, p).carreggiata > 0); yield;
     for (const [i, t] of g.auto.entries()) { if (i % 20 === 19) yield; const m = suolo.punto(t.x, t.z, p).prova; if (m > 1.25 && suolo.punto(t.x + t.ax * 1.8, t.z + t.az * 1.8, p).prova > 0.3 && suolo.punto(t.x - t.ax * 1.8, t.z - t.az * 1.8, p).prova > 0.3) o.auto.push({ ...t, y: h(t.x, t.z) }); }
     yield; for (const q of g.marciapiedi) if (suolo.punto((q[0]! + q[2]! + q[4]! + q[6]!) / 4, (q[1]! + q[3]! + q[5]! + q[7]!) / 4, p).carreggiata > 0.25) o.marciapiedi.push([0, 1, 2, 3].flatMap((i) => [q[i * 2]!, h(q[i * 2]!, q[i * 2 + 1]!), q[i * 2 + 1]!]));
     yield; for (const q of g.parapetti) { const [ax, az] = suolo.fuori(q[0]!, q[1]!, 0.3), [bx, bz] = suolo.fuori(q[2]!, q[3]!, 0.3); if (Math.hypot(ax - bx, az - bz) < 8 && Math.hypot(ax - q[0]!, az - q[1]!) < 1.2 && suolo.punto((ax + bx) / 2, (az + bz) / 2, p).bordo > 0.15) o.parapetti.push([ax, h(ax, az), az, bx, h(bx, bz), bz]); }
+    yield; for (const { tipo, punti: [a, b, e, f] } of g.barriere as (Barriera & { punti: [number, number, number, number] })[]) if (suolo.punto((a + e) / 2, (b + f) / 2, p).carreggiata > (tipo === 'guardrail' ? 0.05 : -0.25) && p.prova > 0) o.barriere.push({ tipo, punti: [a, h(a, b), b, e, h(e, f), f] });
+    o.ponti = g.ponti; for (const q of g.ponti) if (q.tipo === 'ponte_confine') { const [a, b, e, f] = q.punti as [number, number, number, number], l = Math.hypot(e - a, f - b), nx = (b - f) / l, nz = (e - a) / l, s = nx * 0.64 - nz * 0.77 > 0 ? 1 : -1; let y = -Infinity; for (let i = 0; i <= 12; i++) y = Math.max(y, suolo.quota(a + ((e - a) * i) / 12, b + ((f - b) * i) / 12)); o.insegne.push({ x: (a + e) / 2 + nx * s * 1.12, z: (b + f) / 2 + nz * s * 1.12, y: y + 5.5, ax: nx * s, az: nz * s, nome: "BENVENUTI NELL'ANTICA TERRA DELLA LIBERTÀ", tipo: 'ponte', largo: l * 0.8 }); }
     yield; for (const f of g.fili) { const [a, b, e, d] = f.punti as [number, number, number, number], A = f.tipo === 'cavi' ? 20 : f.tipo === 'funivia' ? 9 : 7.6; o.fili.push({ tipo: f.tipo, punti: [a, h(a, b) + A, b, e, h(e, d) + A, d] }); }
     return o;
   }
@@ -83,6 +88,8 @@ export class Dettagli {
       const c = [[l, w], [l, -w], [-l, -w], [-l, w]].map(([u, v]) => [t.x + t.ax * u! - t.az * v!, t.z + t.az * u! + t.ax * v!]); for (let i = 0; i < 4; i++) { const a = c[i]!, b = c[(i + 1) % 4]!; muro(a[0]!, a[1]!, b[0]!, b[1]!, t.y - 0.3, t.y + alto); } };
     for (const t of s.auto) scatola(t, t.lungo / 2, 0.86, 1.4);
     for (const t of s.cose) if (t.tipo === 'vagone') scatola(t, t.nome ? 5.7 : 3.2, 1.2, 3.4); else if (t.tipo === 'pompe') scatola(t, 0.5, 0.35, 1.7); else if (t.tipo === 'fermata_tetto') scatola({ ...t, x: t.x - t.ax * 0.7, z: t.z - t.az * 0.7 }, 0.1, 1.6, 2.4); else if (ALTI[t.tipo]) o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: RAGGI[t.tipo] ?? 0.12, y0: t.y, y1: t.y + ALTI[t.tipo]! });
+    for (const { punti: q } of s.barriere) muro(q[0]!, q[2]!, q[3]!, q[5]!, Math.min(q[1]!, q[4]!) - 0.5, Math.max(q[1]!, q[4]!) + 0.95);
+    for (const { punti: q } of s.ponti) for (const [x, z] of [[q[0]!, q[1]!], [q[2]!, q[3]!]] as const) o.aggiungi({ tipo: 'tronco', x, z, r: 0.9, y0: -1e3, y1: 1e4 });
     for (const q of s.parapetti) muro(q[0]!, q[2]!, q[3]!, q[5]!, Math.min(q[1]!, q[4]!) - 0.5, Math.max(q[1]!, q[4]!) + 1);
   }
 }
