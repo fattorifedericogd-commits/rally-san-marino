@@ -19,7 +19,7 @@ def main():
         if not k: persi += 1; continue
         o[k[0]] = [int(r["colore"], 16), r["piani"], r["balconi"], OSC.index(r["oscuranti"]), TERRA.index(r["terra"]), MURO.index(r["muro"])]
     n = len(o)
-    for x, y, _, _, _, tipo, nome in json.loads((USCITA / "dettagli.json").read_text())["insegne"]:
+    for x, y, _, _, _, tipo, nome, *_ in json.loads((USCITA / "dettagli.json").read_text())["insegne"]:
         p = Point(x / 10, y / 10); k = int(T.nearest(p)); a = P[k].area
         if k in o or P[k].distance(p) > 1 or ed[k][1] in ("roof", "church"): continue
         if re.search(r"scuola|università|ospedale|asil|gendarm|polizia|casa di|tribunale|museo|palazzo", nome, re.I): o[k] = [-1, 0, 0, 2, 0, 0]

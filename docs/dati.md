@@ -180,7 +180,7 @@ Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza del
 - **Allestimento della prova**: balle, nastri, cartelli, archi e pubblico sono di gioco, collocati fuori dalla carreggiata.
 - **Vegetazione**: specie e colori autunnali sono interpretati, OSM non li riporta.
 - **Facciate rilevate** (`facciate.json`): 132 edifici lungo la superstrada, da Dogana a Città, con colore, piani, balconi, oscuranti e piano terra letti dalle foto. In 88 casi il colore è misurato anche sui pixel, con l'esposizione compensata.
-- **Facciate rilevate da Mapillary** (`fonte: "mapillary"` in `strumenti/facciate.json`): altri 268 edifici, soprattutto tra Gualdicciolo, Città, Cailungo, Borgo Maggiore, Serravalle e Dogana. Il totale sale a 400 su 7.920.
+- **Facciate rilevate da Mapillary** (`fonte: "mapillary"` in `strumenti/facciate.json`): altri 277 edifici, soprattutto tra Gualdicciolo, Città, Cailungo, Borgo Maggiore, Serravalle e Dogana. Il totale sale a 400 su 7.920.
   - **Copertura**: 9.995 foto dentro il confine. Strade con una foto entro 18 m: principali 51%, secondarie 47%, terziarie 27%, locali 7–10%. Per prova: La Casa 16%, Chiesanuova 9%, I Laghi 5%, The Legend 1%, Piandavello e Le Tane nessuna. Edifici visibili in almeno una foto: 789.
   - **Metodo**: sagoma dell'edificio proiettata sulla foto con la posa ricostruita da Mapillary, lettura a occhio, poi ricontrollo di ogni lettura su più punti di vista quando esistono (per 59 edifici la foto è una sola, quindi la lettura è meno sicura). Di 266 letture, 42 scartate perché l'attribuzione era ambigua e 15 corrette (primo passaggio).
   - **Precisione**: prima del ricontrollo, lettura alla cieca di 36 edifici già rilevati da KartaView. Colore concorde in 24 casi, differenza mediana ΔE 15 (tra edifici a caso 26). Piani uguali in 17 casi su 28, entro uno in 25. Il colore non è misurato sui pixel: è attendibile la tinta, non la sfumatura.
@@ -209,4 +209,5 @@ Lettura automatica del testo su circa 5.900 foto di Mapillary e 16 di KartaView,
 - Escluse perché incerte: Green chemistry salon (edificio non sicuro), Spac (sfocata), Tabacchi e Klepto accanto alla basilica (sotto un portico assente dai dati), l'elenco su palo del centro Tonelli.
 - Gelateria e chiosco delle piade sotto le mura di Città: l'edificio nel gioco è coperto dal tratto di mura. Da risolvere nella fase 4.
 - Dove l'insegna sta a monte, i piani dell'edificio si contano da quel lato: prima Quadrifoglio e I Castagni avevano il tetto all'altezza della strada.
+- Nove edifici con insegna letta hanno avuto anche la facciata dalla stessa foto, colori a occhio.
 - Strade senza foto: restano le insegne di OSM, con posizione meno precisa.

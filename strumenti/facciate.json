@@ -398,5 +398,14 @@
 {"x": 798.3, "y": 2281.2, "colore": "e0c078", "misurato": false, "piani": 3, "balconi": 2, "oscuranti": "", "terra": "", "muro": "intonaco", "fonte": "mapillary"},
 {"x": 1977.3, "y": 3600.6, "colore": "dcd4cc", "misurato": false, "piani": 2, "balconi": 1, "oscuranti": "", "terra": "negozi", "muro": "intonaco", "fonte": "mapillary"},
 {"x": 2398.6, "y": 4208.6, "colore": "e0d6c0", "misurato": false, "piani": 0, "balconi": 0, "oscuranti": "tapparelle", "terra": "", "muro": "intonaco", "fonte": "mapillary"},
-{"x": 2327.7, "y": 4463.8, "colore": "d4d4d0", "misurato": false, "piani": 3, "balconi": 0, "oscuranti": "", "terra": "", "muro": "intonaco", "fonte": "mapillary"}
+{"x": 2327.7, "y": 4463.8, "colore": "d4d4d0", "misurato": false, "piani": 3, "balconi": 0, "oscuranti": "", "terra": "", "muro": "intonaco", "fonte": "mapillary"},
+{"x": 2413.3, "y": 4226.8, "colore": "d9ab45", "misurato": false, "piani": 3, "balconi": 0, "oscuranti": "persiane", "terra": "negozi", "muro": "intonaco", "fonte": "mapillary"},
+{"x": 2446.9, "y": 4349.0, "colore": "d8b04a", "misurato": false, "piani": 4, "balconi": 3, "oscuranti": "", "terra": "negozi", "muro": "intonaco", "fonte": "mapillary"},
+{"x": 2348.6, "y": 4253.0, "colore": "e6e0d0", "misurato": false, "piani": 3, "balconi": 0, "oscuranti": "", "terra": "negozi", "muro": "intonaco", "fonte": "mapillary"},
+{"x": -3994.1, "y": 4473.9, "colore": "d49a9a", "misurato": false, "piani": 2, "balconi": 2, "oscuranti": "tapparelle", "terra": "negozi", "muro": "intonaco", "fonte": "mapillary"},
+{"x": 2626.4, "y": 4630.6, "colore": "d6d4cb", "misurato": false, "piani": 2, "balconi": 0, "oscuranti": "", "terra": "negozi", "muro": "intonaco", "fonte": "mapillary"},
+{"x": 1578.0, "y": 4381.2, "colore": "e3e8e6", "misurato": false, "piani": 0, "balconi": 0, "oscuranti": "", "terra": "cieco", "muro": "pannelli", "fonte": "mapillary"},
+{"x": 892.9, "y": 2509.9, "colore": "a39c94", "misurato": false, "piani": 4, "balconi": 0, "oscuranti": "", "terra": "negozi", "muro": "cemento", "fonte": "mapillary"},
+{"x": -1148.4, "y": 65.3, "colore": "b9b2a6", "misurato": false, "piani": 2, "balconi": 0, "oscuranti": "", "terra": "cieco", "muro": "cemento", "fonte": "mapillary"},
+{"x": 775.7, "y": 2053.7, "colore": "d9cdb8", "misurato": false, "piani": 2, "balconi": 3, "oscuranti": "", "terra": "negozi", "muro": "intonaco", "fonte": "mapillary"}
 ]
