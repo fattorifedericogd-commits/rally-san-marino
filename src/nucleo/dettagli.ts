@@ -10,7 +10,7 @@ export interface Rotonda { x: number; y: number; /** centro, raggio dell'isola e
 /** File `dettagli.json`: decimetri, x est e y nord, gradi da est in senso antiorario. */
 export interface FileDettagli {
   strisce: [x: number, y: number, dir: number, semi: number, obliqua: number, tipo: TipoStriscia][]; arresti: [x: number, y: number, dir: number, semi: number, tipo: 'stop' | 'precedenza', unico: 0 | 1][];
-  punti: [tipo: string, x: number, y: number, dir: number, nome?: string][]; linee: [string, ...number[]][]; insegne: [x: number, y: number, dir: number, largo: number, fila: number, tipo: string, nome: string][];
+  punti: [tipo: string, x: number, y: number, dir: number, nome?: string][]; linee: [string, ...number[]][]; /** le ultime quattro voci solo per quelle lette nelle foto: quota sopra la strada e altezza della tabella in dm, colore del fondo e del testo */ insegne: [x: number, y: number, dir: number, largo: number, fila: number, tipo: string, nome: string, quota?: number, alta?: number, fondo?: string, testo?: string][];
   campi?: FileCampo[]; distributori?: FileDistributore[];
   marciapiedi: [arco: string, lati: number][]; rotonde: Rotonda[]; /** isole spartitraffico: colore, contorno in decimetri */ isole: [string, ...number[]][]; /** partenze del giro libero */ luoghi: import('./gara').Luogo[]; /** centro, direzione, lunghezza, colore del tetto (indice) */ auto?: [number, number, number, number, number][]; /** righe degli stalli: due estremi */ stalli?: [number, number, number, number][];
 }
@@ -18,7 +18,7 @@ export interface FileDettagli {
 export interface Posto { x: number; y: number; z: number; ax: number; az: number }
 export interface Cosa extends Posto { tipo: string; nome: string }
 export interface Segno extends Posto { tipo: TipoStriscia | 'stop' | 'precedenza'; semi: number; obliqua: number; unico: boolean }
-export interface Insegna extends Posto { nome: string; tipo: string; largo: number; /** fondo e testo, se noti */ tinte?: [string, string] }
+export interface Insegna extends Posto { nome: string; tipo: string; largo: number; /** fondo e testo, se noti */ tinte?: [string, string]; /** quota sopra il suolo e altezza della tabella, misurate nella foto */ quota?: number; alta?: number }
 /** `beccheggio` e `rollio`: pendenza del suolo in avanti e verso destra. */
 export interface Sosta extends Posto { lungo: number; colore: number; beccheggio: number; rollio: number }
 export interface Fili { tipo: string; punti: number[] }
@@ -37,7 +37,7 @@ export class Dettagli {
     for (const [x, y, g, s, o, tipo] of d.strisce) { const q = posto(x, y, g); this.in(q.x, q.z).segni.push({ ...q, tipo, semi: s / 10, obliqua: o / 100, unico: true }); }
     for (const [x, y, g, s, tipo, u] of d.arresti) { const q = posto(x, y, g); this.in(q.x, q.z).segni.push({ ...q, tipo, semi: s / 10, obliqua: 0, unico: !!u }); }
     for (const [tipo, x, y, g, nome] of d.punti) { const q = posto(x, y, g); this.in(q.x, q.z).cose.push({ ...q, tipo, nome: nome ?? '' }); }
-    for (const [x, y, g, l, fila, tipo, nome] of d.insegne) { const q = posto(x, y, g); q.y = fila; this.in(q.x, q.z).insegne.push({ ...q, tipo, nome, largo: l / 10 }); }
+    for (const [x, y, g, l, fila, tipo, nome, quota, alta, fondo, testo] of d.insegne) { const q = posto(x, y, g); q.y = fila; this.in(q.x, q.z).insegne.push({ ...q, tipo, nome, largo: l / 10, ...(quota && alta && fondo && testo ? { quota: quota / 10, alta: alta / 10, tinte: [`#${fondo}`, `#${testo}`] as [string, string] } : {}) }); }
     for (const q of d.isole) this.in((q[1] as number) / 10, -(q[2] as number) / 10).isole.push(q);
     for (const r of d.rotonde) suolo.spiana(r.x + r.cx, -(r.y + r.cy), Math.max(r.isola, r.sormonto) + 1.5);
     for (const [, ...q] of d.isole as [string, ...number[]][]) { let x = 0, y = 0, R = 0; const n = q.length / 2; for (let i = 0; i < n; i++) { x += q[i * 2]! / 10 / n; y += q[i * 2 + 1]! / 10 / n; } for (let i = 0; i < n; i++) R = Math.max(R, Math.hypot(q[i * 2]! / 10 - x, q[i * 2 + 1]! / 10 - y)); suolo.spiana(x, -y, R + 0.5); }
@@ -66,7 +66,7 @@ export class Dettagli {
     const g = this.m.get(`${c},${r}`); if (!g) return null; const { suolo, p } = this, h = (x: number, z: number): number => suolo.punto(x, z, p).h, o = vuoto(), sposta = <T extends Posto>(t: T, d: number): T => { const [x, z] = suolo.fuori(t.x, t.z, d); return { ...t, x, z, y: h(x, z) }; };
     o.segni = g.segni.map((t) => ({ ...t, y: h(t.x, t.z) })); yield;
     o.cose = g.cose.map((t) => (t.tipo === 'lampione_doppio' ? { ...t, y: h(t.x, t.z) } : t.tipo === 'vagone' ? sposta(t, 1.5) : sposta(t, 0.3 + (RAGGI[t.tipo] ?? 0.1)))); yield;
-    o.insegne = g.insegne.map((t) => { const fila = t.y, [x, z] = suolo.fuori(t.x, t.z, 0.35); return { ...t, x: x + t.ax * 0.12, z: z + t.az * 0.12, y: h(x, z) + (t.tipo === 'grande' ? 4.1 : 2.75) + fila * 0.85 }; }); yield;
+    o.insegne = g.insegne.map((t) => { const fila = t.y, [x, z] = suolo.fuori(t.x, t.z, 0.35); return { ...t, x: x + t.ax * 0.12, z: z + t.az * 0.12, y: h(x, z) + (t.quota ? Math.max(2.3, t.quota - t.alta! / 2) : (t.tipo === 'grande' ? 4.1 : 2.75) + fila * 0.85) }; }); yield;
     o.campi = g.campi; o.distributori = g.distributori; for (const e of g.distributori) if (e.pianta && e.f.nome) { const q = insegnaPensilina(e, suolo); if (q) o.insegne.push(q); } yield;
     o.rotonde = g.rotonde; o.isole = g.isole.filter((q) => suolo.punto((q[1] as number) / 10, -(q[2] as number) / 10, p).prova > 0.3); yield;
     for (const [i, t] of g.auto.entries()) { if (i % 20 === 19) yield; const m = suolo.punto(t.x, t.z, p).prova; if (m > 1.25 && suolo.punto(t.x + t.ax * 1.8, t.z + t.az * 1.8, p).prova > 0.3 && suolo.punto(t.x - t.ax * 1.8, t.z - t.az * 1.8, p).prova > 0.3) { const q = this.appoggia(t); if (q) o.auto.push(q); } }

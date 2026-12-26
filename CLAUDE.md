@@ -35,7 +35,7 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Strumenti dati in Python**: rasterio, pyproj, shapely e scipy non hanno equivalenti maturi in TypeScript. Il gioco resta in TypeScript strict, Vite, Three.js.
 
 - **Giro libero** (`?tappa=giro-libero&luogo=<nome>`): tutte le strade, nessun cronometro. Serve a guardare i luoghi. Punti di partenza in `strumenti/luoghi.json`.
-- **Nomi delle attività**: reali, in carattere neutro, mai marchi. Da ricontrollare prima di un uso commerciale.
+- **Nomi delle attività**: reali, in carattere neutro, mai marchi. Quelle lette nelle foto in `strumenti/insegne_foto.json` prevalgono su OSM. Da ricontrollare prima di un uso commerciale.
 - **Dettagli dei luoghi**: rilevati o verificati a occhio, tutti in `dettagli.json`. Monumenti modellati a mano in `monumenti.ts`. Fonti e incertezze in `docs/dati.md` e `docs/luoghi.md`.
 
 ## Architettura
@@ -87,7 +87,7 @@ Ogni nuova esecuzione di `grafo.py` rinumera gli archi: rieseguire sempre `terri
 - `grafo.bin`: int16 dx,dy,dz in cm rispetto al campione precedente, archi in sequenza a partire dal nodo `da`.
 - `larghezze.bin`: uint8 in decimetri, n+1 campioni per arco, nell'ordine degli archi. Negli archi: `misurata`, `mezzeria` (0 assente, 1 tratteggiata, 2 continua), `strisce`.
 - `alberi.bin`: 5 byte per pianta, uint16 x e y in quarti di metro da x0, y0 del terreno, uint8 specie × 64 + altezza.
-- `dettagli.json`: decimetri, tranne `rotonde` e `luoghi` in metri; tipi in `src/nucleo/dettagli.ts`. `auto` = [x, y, gradi, lunghezza, tinta], `stalli` = [x1, y1, x2, y2].
+- `dettagli.json`: decimetri, tranne `rotonde` e `luoghi` in metri; tipi in `src/nucleo/dettagli.ts`. `auto` = [x, y, gradi, lunghezza, tinta], `stalli` = [x1, y1, x2, y2]. `insegne` = [x, y, gradi, largo, fila, tipo, nome] più, se letta in una foto, [quota sul suolo, altezza, colore fondo, colore testo].
 - `spiazzi.bin`: blocchi di 17×17 nodi a 2 m, scarti in unità di 4 cm e maschera delle zone piane, formato in `Spiazzi` di `dati.ts`.
 - `facciate.json`: righe [indice edificio, colore (-1 ignoto), piani, balconi, oscuranti, terra, muro], codici in `src/nucleo/facciate.ts`.
 - `tetti.bin`: r, g, b per edificio nell'ordine di `edifici.json`. `piazzali.bin`: lunghezze alternate vuoto/pieno sulle celle da 6 m di `UsoSuolo`.

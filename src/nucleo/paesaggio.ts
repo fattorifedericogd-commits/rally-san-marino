@@ -43,7 +43,7 @@ export class UsoSuolo {
 
 export interface Albero { x: number; y: number; z: number; alto: number; specie: 'latifoglia' | 'cipresso' | 'cespuglio' | 'vite' | 'ulivo' | 'conifera'; tinta: number; giro: number }
 export interface Muro { tipo: 'muro' | 'guardrail' | 'recinto'; alto: number; /** x, y, z alternati */ punti: number[] }
-export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[]; /** centro storico: muri in conci di arenaria */ pietra?: boolean; /** quota del piano terra sul fronte strada, sopra `base` */ terra?: number; /** per ogni muro: guarda la strada */ fronte?: boolean[]; facciata?: Facciata; /** tribuna: il campo su cui affaccia */ campo?: Campo; /** ha un modello proprio al posto di quello generato */ modello?: 'porta' | 'palazzo' | 'basilica' }
+export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[]; /** centro storico: muri in conci di arenaria */ pietra?: boolean; /** quota del piano terra sul fronte strada, sopra `base` */ terra?: number; /** per ogni muro: guarda la strada */ fronte?: boolean[]; facciata?: Facciata; /** tribuna: il campo su cui affaccia */ campo?: Campo; /** porzioni di muro coperte da un'insegna: indice del muro, inizio e fine lungo il muro, altezze sopra il piano terra */ scritte?: { muro: number; da: number; a: number; giu: number; su: number }[]; /** ha un modello proprio al posto di quello generato */ modello?: 'porta' | 'palazzo' | 'basilica' }
 export interface Contenuto { alberi: Albero[]; case: Casa[]; muri: Muro[] }
 const ALTEZZE: Record<string, [Muro['tipo'], number]> = { 'barrier=wall': ['muro', 1.1], 'barrier=retaining_wall': ['muro', 1.6], 'barrier=city_wall': ['muro', 4], 'barrier=guard_rail': ['guardrail', 0.75], 'barrier=fence': ['recinto', 1.1], 'barrier=handrail': ['recinto', 1] };
 
@@ -67,13 +67,24 @@ export function pilastri(p: number[]): [number, number][] {
 /** Contenuto di ogni settore: elementi rilevati da OSM più la vegetazione generata dentro i poligoni OSM. */
 export class Paesaggio {
   private readonly case = new Map<string, Edificio[]>(); private readonly punti = new Map<string, [number, number, Albero['specie']][]>(); private readonly linee = new Map<string, [Muro['tipo'], number, number[]][]>();
-  private readonly mura: number[]; readonly campi: Campi;
+  private readonly mura: number[]; readonly campi: Campi; private readonly insegne: { x: number; z: number; ax: number; az: number; giu: number; su: number; semi: number; negozio: boolean }[];
   private casa(e: Edificio): Casa {
-    const k = casa(e, this.suolo), a = e[2] as number[], m = MONUMENTI.find(([, x, z]) => Math.abs(x - a[0]! / 10) < 0.3 && Math.abs(z + a[1]! / 10) < 0.3); if (dentro(this.mura, k.pianta[0]!, k.pianta[1]!)) { k.pietra = true; vesti(e, k); } if (k.tipo === 'grandstand') { const c = this.campi.vicino(k.pianta[0]!, k.pianta[1]!, 60); if (c) k.campo = c; } if (!m) return k; k.modello = m[0]; k.pietra = true;
+    const k = casa(e, this.suolo), a = e[2] as number[], m = MONUMENTI.find(([, x, z]) => Math.abs(x - a[0]! / 10) < 0.3 && Math.abs(z + a[1]! / 10) < 0.3); if (dentro(this.mura, k.pianta[0]!, k.pianta[1]!)) { k.pietra = true; vesti(e, k); } if (k.tipo === 'grandstand') { const c = this.campi.vicino(k.pianta[0]!, k.pianta[1]!, 60); if (c) k.campo = c; } if (!m) { this.versoInsegna(e, k); return k; } k.modello = m[0]; k.pietra = true;
     if (m[0] === 'porta') { k.base = this.suolo.quota(PORTA.x, PORTA.z) - 2; k.alto = 13; k.pianta = []; } else k.alto = m[0] === 'palazzo' ? 24 : Math.max(k.alto, 14); return k;
   }
+  /** L'insegna letta in una foto dice da quale lato sono stati contati i piani: su un pendio il piano terra sta lì, non sulla strada più bassa. */
+  private versoInsegna(e: Edificio, k: Casa): void {
+    const p = k.pianta, n = p.length;
+    for (const i of this.insegne) {
+      if (Math.abs(i.x - p[0]!) > 90 || Math.abs(i.z - p[1]!) > 90) continue; let d = 0.8, muro = -1;
+      for (let q = 0; q < n; q += 2) { const ax = p[q]!, az = p[q + 1]!, bx = p[(q + 2) % n]!, bz = p[(q + 3) % n]!, l = Math.hypot(bx - ax, bz - az) || 1, v = distanza(i.x, i.z, ax, az, bx, bz) + (((bz - az) * i.ax - (bx - ax) * i.az) / l < 0.5 ? 5 : 0); if (v < d) { d = v; muro = q / 2; } }
+      if (muro < 0) continue; const h = this.suolo.quota(i.x, i.z) - k.base; if (k.stimata) { if (h > (k.terra ?? 0.6) + 1.5) { k.terra = h; vesti(e, k); } k.alto = Math.max(k.alto, h + i.su + 0.6); }
+      const t = (i.x - p[muro * 2]!) * -i.az + (i.z - p[muro * 2 + 1]!) * i.ax, f = k.facciata!, y = h - (k.terra ?? 0.6); (k.scritte ??= []).push({ muro, da: Math.abs(t) - i.semi, a: Math.abs(t) + i.semi, giu: y + i.giu, su: y + i.su });
+      if (i.negozio && i.su < 5.2 && Math.abs(y) < 2) { if (!f.rilevata) f.terra = 2; if (k.fronte && (f.terra === 2 || f.terra === 3)) k.fronte[muro] = true; }
+    }
+  }
   constructor(private readonly dati: Dati, readonly uso: UsoSuolo, private readonly suolo: Suolo, readonly lato: number) {
-    this.mura = involucro(dati.territorio.linee);
+    this.mura = involucro(dati.territorio.linee); this.insegne = dati.dettagli.insegne.filter((i) => i[7]).map((i) => { const [x, z] = suolo.fuori(i[0] / 10, -i[1] / 10, 0.4), g = (i[2] * Math.PI) / 180, giu = Math.max(2.3, i[7]! / 10 - i[8]! / 20); return { x, z, ax: Math.cos(g), az: -Math.sin(g), giu, su: giu + i[8]! / 10, semi: i[3] / 20, negozio: i[5] !== 'grande' }; });
     this.campi = new Campi(dati.dettagli.campi ?? []); const via = new Set((dati.dettagli.distributori ?? []).map((d) => String(d.via))); // le pensiline dei distributori hanno un modello proprio
     for (const e of dati.edifici) { const a = e[2] as number[]; if (!via.has(`${a[0]},${a[1]}`)) this.lista(this.case, a[0]! / 10, -a[1]! / 10).push(e); }
     for (const [t, , x, y] of dati.territorio.punti) if (t === 'natural=tree' || t === 'natural=shrub') this.lista(this.punti, x / 10, -y / 10).push([x / 10, -y / 10, t === 'natural=tree' ? 'latifoglia' : 'cespuglio']);

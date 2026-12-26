@@ -45,6 +45,27 @@ def insegna(nome, x, y, cat, muri, occupati):
     k = occupati.get(best[4], 0); occupati[best[4]] = k + 1
     return [dm(best[1][0]), dm(best[1][1]), gradi(best[2]), dm(min(best[3] * .85, 14)), k, cat, nome] if k < 4 else None
 
+def insegna_foto(r, muri):
+    """Insegna letta in una foto: agganciata alla parete più vicina che guarda dalla parte giusta, con quota, altezza e colori suoi."""
+    P, idx = muri; best = None; o = np.array([r["x"], r["y"]]); g = np.radians(r["dir"]); verso = np.array([np.cos(g), np.sin(g)])
+    for i in idx.query(Point(o).buffer(6)):
+        c = np.array(P[i].exterior.coords); segno = 1 if P[i].exterior.is_ccw else -1
+        for a, b in zip(c[:-1], c[1:]):
+            l = np.hypot(*(b - a))
+            if l < 1.2: continue
+            n = np.array([b[1] - a[1], a[0] - b[0]]) / l * segno; t = np.clip((o - a) @ (b - a) / l, min(r["largo"], l) / 2, l - min(r["largo"], l) / 2); q = a + (b - a) / l * t; v = np.hypot(*(q - o)) + 5 * (1 - n @ verso) + .8 * max(0, r["largo"] - l)
+            if best is None or v < best[0]: best = (v, q, n, l)
+    if best is None or best[0] > 7: return None
+    largo = min(r["largo"], best[3] * .95); alta = np.clip(largo * 64 / (21 * len(r["nome"]) + 40), .4, 1.5)
+    return [dm(best[1][0]), dm(best[1][1]), gradi(best[2]), max(12, dm(largo / .9)), 0, r["tipo"], r["nome"], max(dm(r["z"]), 26), dm(alta), r["fondo"], r["testo"]]
+
+def accorcia(nome, n=42):
+    """Nomi troppo lunghi per una tabella: solo la parte prima del trattino, mai una parola a metà né un articolo in coda."""
+    if len(nome) <= n: return nome
+    v = nome.split(" - ")[0]; v = (v if len(v) <= n else v[:n + 1].rsplit(" ", 1)[0]).split()
+    while len(v) > 1 and v[-1].lower() in {"di", "della", "san", "per", "la", "il", "i", "e", "nostro", "scuola"}: v.pop()
+    return " ".join(v).rstrip(" ,-(")
+
 EDIF = json.loads((USCITA / "edifici.json").read_text())
 DISTR = json.loads((RADICE / "strumenti/distributori.json").read_text())
 def main():
@@ -60,7 +81,7 @@ def main():
         if not tipo or not nome or tipo in FERMA or (nome, round(x / 40), round(y / 40)) in visti or not conf.contains(Point(x, y)): return
         if tipo == "edificio" and (t.get("historic") or t["building"] in ("church", "chapel", "cathedral", "tower", "basilica", "castle")): return
         visti.add((nome, round(x / 40), round(y / 40))); cat = "grande" if tipo in ("supermarket", "mall", "department_store", "doityourself", "hotel", "edificio", "electronics", "works") else "banca" if tipo in ("bank", "post_office") else "farmacia" if tipo == "pharmacy" else "bar" if tipo in ("bar", "cafe", "restaurant", "pub", "ice_cream", "fast_food") else "negozio"
-        r = insegna(nome[:34], x, y, cat, muri, occ)
+        r = insegna(accorcia(nome), x, y, cat, muri, occ)
         if r: insegne.append(r)
     for o in osmium.FileProcessor(str(GREZZI / "osm/san_marino.osm.pbf")).with_locations():
         t = dict(o.tags)
@@ -142,6 +163,12 @@ def main():
                 if m is None or q > m[0]: m = (q, [nome, round(float(p[i, 0]), 1), round(float(p[i, 1]), 1), round(math.degrees(math.atan2(v[1] * verso, v[0] * verso)))])
         return m[1]
     D["luoghi"] = [partenza(*l) for l in json.loads((RADICE / "strumenti/luoghi.json").read_text())]
+    for r in json.loads((RADICE / "strumenti/insegne_foto.json").read_text())["insegne"]:
+        q = insegna_foto(r, muri)
+        if q is None: print("insegna senza parete:", r["nome"]); continue
+        if r.get("sostituisce"):
+            v = [i for i in insegne if i[6] == r["sostituisce"] and np.hypot(i[0] - q[0], i[1] - q[1]) < 1600]; insegne[:] = [i for i in insegne if i not in v]; print("sostituita" if v else "DA SOSTITUIRE NON TROVATA:", r["sostituisce"])
+        insegne.append(q)
     D.update(punti=punti, linee=linee, insegne=insegne, rotonde=rot); (USCITA / "dettagli.json").write_text(json.dumps(D, ensure_ascii=False, separators=(",", ":")))
     
     print("strisce", Counter(s[5] for s in D["strisce"]), "oblique", sum(abs(s[4]) > 15 for s in D["strisce"])); print("arresti", len(D["arresti"]), "insegne", len(insegne), "marciapiedi", len(D["marciapiedi"])); print("punti", Counter(p[0] for p in punti)); print("linee", Counter(l[0] for l in linee), "guardrail m", round(sum(LineString(np.array(l[1:]).reshape(-1, 2) / 10).length for l in linee if l[0] == "guardrail")))

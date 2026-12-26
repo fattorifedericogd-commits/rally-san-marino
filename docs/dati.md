@@ -155,7 +155,7 @@ File `public/dati/dettagli.json`, prodotto da `strumenti/dettagli.py`. Elementi 
 | Campi sportivi (57) | posizione OSM, righe agganciate a quelle visibili nell'ortofoto (`campi.py`), tipo, porte e fari letti a occhio (`campi_osservati.json`), colori mediani della foto | vedi sotto |
 | Distributori (18) | posizione OSM, pensiline da OSM o dall'ortofoto, colori dalle foto stradali (`distributori.json`) | vedi sotto |
 | Semafori, fermate, pali, tralicci, funivia | OSM | modelli semplificati |
-| Insegne (280) | nomi e posizioni OSM | solo nome in carattere neutro, nessun marchio. Collocate sulla facciata più vicina alla strada |
+| Insegne (319) | 275 da nomi e posizioni OSM, 44 lette nelle foto di Mapillary | solo nome in carattere neutro, nessun marchio. Le prime stanno sulla facciata più vicina alla strada; le seconde sulla parete su cui le proietta la foto, con larghezza, quota e colori (`strumenti/insegne_foto.json`) |
 | Auto in sosta (9.423) | riconosciute sull'ortofoto da una rete addestrata su questo territorio, `auto_foto.py`, poi tenute solo se attorno c'è asfalto, un'altra auto affiancata o un parcheggio OSM | nel gioco ne compaiono 8.990: 433 stanno dove il rilievo confonde un muro con un pendio, soprattutto sotto Città, e non si disegnano. Fronte e retro non si distinguono, la tinta è ridotta a poche classi |
 | Righe dei parcheggi (2.644) | dedotte dalle auto affiancate | dove non ci sono auto non c'è riga. Sotto quattro o più auto vicine il suolo è considerato pavimentato |
 
@@ -197,3 +197,16 @@ Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza del
 - Gallerie con modello proprio e guardrail sul resto del territorio (fase 4).
 - Quote oltre l'area attuale per calanchi, costa di Rimini e mare (fase 4).
 - Colori reali degli edifici fuori dalla superstrada: servono altre foto, per esempio Mapillary con una chiave gratuita.
+
+
+## Insegne lette nelle foto
+
+Lettura automatica del testo su circa 5.900 foto di Mapillary e 16 di KartaView, scritte proiettate sulle pareti, poi verifica a occhio di ogni candidata. Scartati cartelli stradali, manifesti, vetrine con elenchi di marche, furgoni, frecce verso altri luoghi.
+
+- Quindici insegne compaiono in una sola foto, le altre in due o più. L'anno della foto più recente è in `insegne_foto.json`: diverse sono del 2017-2019, l'attività può aver chiuso o cambiato nome.
+- `nota` segna i valori stimati: larghezza delle tabelle a bandiera, quota dove la strada è in pendenza (il rilievo ai piedi del muro non basta a ricavarla).
+- Centro Atlante e Zurich iiHub: la posizione delle foto è sfasata di circa 20 m. Parete e ordine delle insegne sono giusti, il punto è stimato.
+- Escluse perché incerte: Green chemistry salon (edificio non sicuro), Spac (sfocata), Tabacchi e Klepto accanto alla basilica (sotto un portico assente dai dati), l'elenco su palo del centro Tonelli.
+- Gelateria e chiosco delle piade sotto le mura di Città: l'edificio nel gioco è coperto dal tratto di mura. Da risolvere nella fase 4.
+- Dove l'insegna sta a monte, i piani dell'edificio si contano da quel lato: prima Quadrifoglio e I Castagni avevano il tetto all'altezza della strada.
+- Strade senza foto: restano le insegne di OSM, con posizione meno precisa.
