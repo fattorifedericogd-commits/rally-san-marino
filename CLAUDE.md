@@ -10,7 +10,7 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - Titoli in italiano con la maiuscola solo sulla prima parola.
 
 ## Stato
-- Fase 1 (dati): approvata. Fase 2 (guida su "I Laghi"): approvata. Fase 3 (stile su "I Laghi"): pubblicata; guidabilità approvata; giro su larghezze e fluidità unito; giro sui dettagli dei luoghi unito; giro su facciate reali, vegetazione, superstrada e pendenze consegnato, in attesa del suo giudizio. Fotogrammi al secondo da misurare sul suo computer. Uno contro uno online: dopo l'approvazione di questo giro, serve un servizio esterno per collegare i giocatori. Fase 4 (mappa completa): da iniziare solo dopo il via libera.
+- Fase 1 (dati): approvata. Fase 2 (guida su "I Laghi"): approvata. Fase 3 (stile su "I Laghi"): pubblicata; guidabilità approvata; giro su larghezze e fluidità unito; giro sui dettagli dei luoghi unito; giro su facciate reali (superstrada e strade coperte da Mapillary), vegetazione, superstrada e pendenze consegnato, in attesa del suo giudizio. Fotogrammi al secondo da misurare sul suo computer. Uno contro uno online: dopo l'approvazione di questo giro, serve un servizio esterno per collegare i giocatori. Fase 4 (mappa completa): da iniziare solo dopo il via libera.
 
 ## Decisioni
 - **Dispositivi**: solo computer, tastiera e gamepad. Su telefono un avviso.
@@ -19,7 +19,7 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Atmosfera principale** (fase 3): autunno al tramonto.
 - **Quote**: TINITALY 1.1 e Copernicus GLO-30, pendenze dalle tracce GPS pubbliche. Verifica in `docs/dati.md`. Il terreno segue le strade, mai il contrario.
 - **Superstrada**: spartitraffico su tutto il tracciato a carreggiate separate, interrotto solo a incroci, rotatorie e attraversamenti (richiesta di Federico).
-- **Facciate**: reali dove una foto le documenta (`strumenti/facciate.json`), altrimenti stimate dalla tavolozza dei colori rilevati.
+- **Facciate**: reali dove una foto le documenta (`strumenti/facciate.json`, 356 edifici da KartaView e Mapillary), altrimenti stimate dalla tavolozza dei colori rilevati.
 - **Editor di tappe** (fase 5): specifiche in `docs/tappe.md`. Prove ufficiali e utente nello stesso formato, nessuna tappa nel codice.
 - **Paesaggio riconoscibile** (fasi 3 e 4): regole, fonti, licenze e schede in `docs/luoghi.md`. Google Maps, Earth e Street View solo come riferimento visivo: nessuna immagine, quota o modello copiati nel gioco.
 - **Una sola superficie**: `Suolo.punto()` serve sia la fisica sia la grafica, così ciò che si vede è ciò che si tocca.
@@ -27,6 +27,7 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Opzioni** (menu e pausa, salvate nel browser): sensibilità di guida, livello grafico, indicatore delle curve.
 - **Uso non commerciale** (per ora): ammesse le fonti con licenza NC, vedi `docs/luoghi.md`.
 - **Larghezze, segnaletica, edifici, alberi e piazzali** si misurano su ortofoto e mappa delle chiome. Le ortofoto non entrano mai nel gioco né nel deposito.
+- **Lettura delle foto stradali**: mai attribuire una facciata da una sola foto se ne esistono altre; sagoma proiettata e almeno due punti di vista. La chiave Mapillary non entra mai nel deposito.
 - **Livelli grafici**: `GRAFICA` in `main.ts`. In gara cambia solo la risoluzione, a piccoli passi. Il livello cambia da solo solo in modalità automatica e solo fuori gara.
 - **Balle di paglia**: cedono e volano via, non fermano l'auto. Muri, alberi ed edifici sì.
 - **Strumenti dati in Python**: rasterio, pyproj, shapely e scipy non hanno equivalenti maturi in TypeScript. Il gioco resta in TypeScript strict, Vite, Three.js.
