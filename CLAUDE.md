@@ -38,6 +38,8 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Nomi delle attività**: reali, in carattere neutro, mai marchi. Quelle lette nelle foto in `strumenti/insegne_foto.json` prevalgono su OSM. Da ricontrollare prima di un uso commerciale.
 - **Dettagli dei luoghi**: rilevati o verificati a occhio, tutti in `dettagli.json`. Monumenti modellati a mano in `monumenti.ts`. Fonti e incertezze in `docs/dati.md` e `docs/luoghi.md`.
 
+- **Versioni**: `versione.json` si crea a ogni costruzione; il gioco lo rilegge all'apertura e si riapre da solo se il browser ha una copia vecchia (`src/versione.ts`). La data è nel menu, in fondo.
+
 ## Architettura
 - `src/nucleo/`: dati, tappe, suolo, fisica (120 Hz), ostacoli, campi e distributori, gara, pilota automatico. Nessuna dipendenza da grafica o browser.
 - `src/resa/`: Three.js. `mondo.ts` carica settori di 96 m attorno all'auto; `camera.ts` ha le quattro inquadrature; `palette.ts` i colori; `strade.ts`, `case.ts`, `vegetazione.ts`, `allestimento.ts` i generatori; `trame.ts` foglie ed erba; `lontano.ts` lo sfondo; `titano.ts` rupe, bosco e tre rocche; `segnali.ts`, `arredo.ts`, `passerelle.ts`, `soste.ts`, `monumenti.ts`, `campi.ts` i dettagli dei luoghi, da `src/nucleo/dettagli.ts`. I settori si costruiscono a tempo limitato per fotogramma, le risorse si caricano prima della partenza.

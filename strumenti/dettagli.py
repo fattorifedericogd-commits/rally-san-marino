@@ -104,7 +104,7 @@ def main():
             elif mm in ("mast", "tower", "communications_tower"): metti("antenna")
             elif am in ("bench", "waste_basket", "fountain", "drinking_water", "post_box", "telephone"): metti({"bench": "panchina", "waste_basket": "cestino", "fountain": "fontana", "drinking_water": "fontanella", "post_box": "posta", "telephone": "posta"}[am])
             elif am == "fuel" and (k := DISTR.get(str(o.id))):
-                pianta = via = None; nome = t.get("name") or t.get("brand") or ""
+                pianta = via = None; nome = k.get("nome") or t.get("name") or t.get("brand") or ""
                 if "pianta" in k: dx, dy, l, m, r = k["pianta"]; r = math.radians(r); pianta = [(x + dx + u * l / 2 * math.cos(r) - z * m / 2 * math.sin(r), y + dy + u * l / 2 * math.sin(r) + z * m / 2 * math.cos(r)) for u, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 elif not k.get("senza"):   # la pensilina è l'edificio sotto il nodo o il più vicino
                     c = sorted((Polygon(np.reshape(e[2], (-1, 2)) / 10).distance(Point(x, y)) + (0 if e[1] == "roof" else 4), i) for i, e in enumerate(EDIF) if abs(e[2][0] / 10 - x) < 60 and abs(e[2][1] / 10 - y) < 60)[0]; pianta = np.reshape(EDIF[c[1]][2], (-1, 2))[:-1] / 10 + k.get("sposta", (0, 0)); via = EDIF[c[1]][2][:2]

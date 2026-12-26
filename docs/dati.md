@@ -164,7 +164,7 @@ File `public/dati/dettagli.json`, prodotto da `strumenti/dettagli.py`. Elementi 
 - **Senza righe** perché la foto non ne mostra: Serravalle B, in cantiere nel 2023, OSM 362421698 e i campetti nei parchi. OSM 362426479 è segnato come tennis, ma la foto mostra un fondo chiaro senza righe né rete: nel gioco è solo la superficie.
 - **Stimati, misure consuete**: altezza delle recinzioni, posizione del cancello, altezza e posizione dei fari (il numero viene dalla foto), righe interne dei campi da basket.
 - **Tribune** (6, piante OSM): gradoni consueti, altezza stimata. Coperta solo quella est dello stadio, come nella foto.
-- **Distributori, colori non documentati**: Amici, TotalErg, quelli senza nome a (−3894, −4274), (68, −3544) e (3082, −1955). Sono grigio chiaro finché non c'è una foto. I due IP a (2632, 4687) e (−1103, 37) non hanno pensilina nei dati: solo pompe e totem.
+- **Distributori senza foto**: via del Passetto 74 a Fiorentino, via del Serrone 69 a Murata (TotalErg in OSM) e strada Belmonte 7 a Faetano sono IP secondo prezzibenzina.it, con le stesse coordinate. Nome e colori vengono dal marchio, la forma dall'ortofoto. Restano grigio chiaro Amici a Rovereta e quello di Chiesanuova (−3894, −4274). I due IP a (2632, 4687) e (−1103, 37) non hanno pensilina nei dati: solo pompe e totem.
 - **Stimati**: altezza della pensilina, disposizione delle pompe, posizione del totem. I prezzi sul totem sono segni, non cifre. Nessun logo, ma i colori della fascia sono quelli veri: da ricontrollare prima di un uso commerciale.
 
 - **Statua della Libertà**: aspetto da fonte, altezza stimata. **Elettromotrice**: colori da fonte, lunghezza stimata 11,4 m da foto. **Cabina della funivia**: colore stimato.
