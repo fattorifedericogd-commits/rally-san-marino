@@ -19,7 +19,7 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Atmosfera principale** (fase 3): autunno al tramonto.
 - **Quote**: TINITALY 1.1 e Copernicus GLO-30, pendenze dalle tracce GPS pubbliche. Verifica in `docs/dati.md`. Il terreno segue le strade, mai il contrario.
 - **Superstrada**: spartitraffico su tutto il tracciato a carreggiate separate, interrotto solo a incroci, rotatorie e attraversamenti (richiesta di Federico).
-- **Facciate**: reali dove una foto le documenta (`strumenti/facciate.json`, 356 edifici da KartaView e Mapillary), altrimenti stimate dalla tavolozza dei colori rilevati.
+- **Facciate**: reali dove una foto le documenta (`strumenti/facciate.json`, 400 edifici da KartaView e Mapillary), altrimenti stimate dalla tavolozza dei colori rilevati.
 - **Editor di tappe** (fase 5): specifiche in `docs/tappe.md`. Prove ufficiali e utente nello stesso formato, nessuna tappa nel codice.
 - **Paesaggio riconoscibile** (fasi 3 e 4): regole, fonti, licenze e schede in `docs/luoghi.md`. Google Maps, Earth e Street View solo come riferimento visivo: nessuna immagine, quota o modello copiati nel gioco.
 - **Una sola superficie**: `Suolo.punto()` serve sia la fisica sia la grafica, così ciò che si vede è ciò che si tocca.
