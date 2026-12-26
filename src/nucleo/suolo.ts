@@ -46,10 +46,11 @@ export class Suolo {
       }
     }
   }
+  /** indice del nastro di ogni segmento */ private readonly di: number[] = [];
   private aggiungi(n: Nastro, y: Float64Array, t: Float64Array): void {
     this.nastri.push(n);
     for (let j = 0; j + 1 < n.x.length; j++) {
-      const s = this.ns++, o = s * CAMPI, q = this.seg; if (o + CAMPI > q.length) { const g = new Float32Array(q.length * 1.3 + CAMPI); g.set(q); this.seg = g; }
+      this.di.push(this.nastri.length - 1); const s = this.ns++, o = s * CAMPI, q = this.seg; if (o + CAMPI > q.length) { const g = new Float32Array(q.length * 1.3 + CAMPI); g.set(q); this.seg = g; }
       this.seg.set([n.x[j]!, y[j]!, n.z[j]!, n.x[j + 1]!, y[j + 1]!, n.z[j + 1]!, n.semi[j]!, n.semi[j + 1]!, n.banchina[j]!, t[j]!, t[j + 1]!, FONDI.indexOf(n.fondo), n.priorita], o);
       const k = this.chiave(Math.floor((n.x[j]! + n.x[j + 1]!) / 2 / CELLA), Math.floor((n.z[j]! + n.z[j + 1]!) / 2 / CELLA)), l = this.base.get(k); if (l) l.push(s); else this.base.set(k, [s]);
     }
@@ -65,6 +66,10 @@ export class Suolo {
   /** true se nel raggio di ~40 m c'è una strada: lì serve un reticolo fitto. */
   vicinoAStrada(x: number, z: number): boolean { return this.candidati(x, z).length > 0; }
 
+  private readonly piani = new Map<number, [number, number, number][]>();
+  /** Isola di una rotonda o spartitraffico: dentro il cerchio il suolo resta alla quota delle strade attorno, senza collinette del rilievo. */
+  spiana(x: number, z: number, r: number): void { for (let c = Math.floor((x - r) / 32); c <= Math.floor((x + r) / 32); c++) for (let k = Math.floor((z - r) / 32); k <= Math.floor((z + r) / 32); k++) { const q = this.chiave(c, k), l = this.piani.get(q); if (l) l.push([x, z, r]); else this.piani.set(q, [[x, z, r]]); } }
+  private spianato(x: number, z: number): boolean { const l = this.piani.get(this.chiave(Math.floor(x / 32), Math.floor(z / 32))); if (l) for (const [a, b, r] of l) if ((x - a) * (x - a) + (z - b) * (z - b) < r * r) return true; return false; }
   punto(x: number, z: number, out: Punto): Punto {
     const naturale = this.terreno.quota(x, z), c = this.candidati(x, z), q = this.seg, n = c.length;
     out.h = naturale; out.superficie = 'erba'; out.bordo = PORTATA; out.carreggiata = PORTATA; out.prova = PORTATA; out.laterale = PORTATA; const pav = this.pavimento?.(x, z) ?? false; if (pav) out.superficie = 'asfalto'; if (!n) return out;
@@ -87,8 +92,14 @@ export class Suolo {
     const altre = prova < PORTATA ? morbido(prova / 4) + 1e-6 : 1; let W = 0, H = 0;
     for (let i = 0; i < n; i++) { const d = D[i * 3]!, a = d * d + 0.6, w = (D[i * 3 + 2]! / (a * a)) * (q[c[i]! * CAMPI + 12] ? 1 : altre); W += w; H += w * D[i * 3 + 1]!; }
     const zs = H / W, salto = naturale - zs, larg = limita(3 + 2.2 * Math.abs(salto), 5, SCARPATA_MAX);
-    out.h = zs + salto * morbido(minimo / larg); out.bordo = minimo; out.carreggiata = strada; out.prova = sp; out.laterale = sl; if (fondo >= 0) out.superficie = FONDI[fondo]!;
+    out.h = zs + (minimo > 0 && this.piani.size && this.spianato(x, z) ? 0 : salto * morbido(minimo / larg)); out.bordo = minimo; out.carreggiata = strada; out.prova = sp; out.laterale = sl; if (fondo >= 0) out.superficie = FONDI[fondo]!;
     return out;
+  }
+  /** Distanza dalla carreggiata più vicina che non appartiene al nastro `n`: serve a interrompere le strisce agli incroci. */
+  altra(x: number, z: number, n: number): number {
+    const c = this.candidati(x, z), q = this.seg; let m = PORTATA;
+    for (let i = 0; i < c.length; i++) { if (this.di[c[i]!] === n) continue; const o = c[i]! * CAMPI, ax = q[o]!, az = q[o + 2]!, ux = q[o + 3]! - ax, uz = q[o + 5]! - az, t = limita(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1e-6), 0, 1), d = Math.hypot(x - ax - ux * t, z - az - uz * t) - q[o + 6]! - (q[o + 7]! - q[o + 6]!) * t; if (d < m) m = d; }
+    return m;
   }
   private readonly tmp: Punto = nuovoPunto();
   /** Punto più vicino a (x, z) ad almeno `min` metri dalle banchine. */

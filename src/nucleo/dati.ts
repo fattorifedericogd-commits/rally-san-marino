@@ -83,13 +83,13 @@ export class Alberi {
   nel(c: number, r: number, f: (x: number, z: number, alto: number, specie: number) => void): void { const k = (r - this.r0) * this.nc + c - this.c0; if (c < this.c0 || c >= this.c0 + this.nc || k < 0 || k + 1 >= this.da.length) return; for (let j = this.da[k]!; j < this.da[k + 1]!; j++) { const i = this.ordine[j]!, t = this.q.getUint8(i * 5 + 4); f(this.x(i), this.z(i), t & 63, t >> 6); } }
 }
 
-export interface Dati { /** aree pavimentate: lunghezze alternate vuoto/pieno sulle celle di UsoSuolo */ piazzali: Uint16Array; grafo: Grafo; alberi: Alberi; terreno: Terreno; territorio: Territorio; edifici: Edificio[]; tappe: import('./tappa').Tappa[] }
+export interface Dati { dettagli: import('./dettagli').FileDettagli; /** aree pavimentate: lunghezze alternate vuoto/pieno sulle celle di UsoSuolo */ piazzali: Uint16Array; grafo: Grafo; alberi: Alberi; terreno: Terreno; territorio: Territorio; edifici: Edificio[]; tappe: import('./tappa').Tappa[] }
 export type Lettore = (nome: string) => Promise<ArrayBuffer>;
 
 export async function caricaDati(leggi: Lettore): Promise<Dati> {
   const json = async <T>(n: string): Promise<T> => JSON.parse(new TextDecoder().decode(await leggi(n))) as T;
-  const [g, b, l, t, q, e, p, v, te, pi] = await Promise.all([json<GrafoJson>('grafo.json'), leggi('grafo.bin'), leggi('larghezze.bin'), json<Territorio>('territorio.json'), leggi('terreno.bin'), json<Edificio[]>('edifici.json'), json<import('./tappa').Tappa[]>('prove.json'), leggi('alberi.bin'), leggi('tetti.bin'), leggi('piazzali.bin')]);
+  const [g, b, l, t, q, e, p, v, te, pi, dt] = await Promise.all([json<GrafoJson>('grafo.json'), leggi('grafo.bin'), leggi('larghezze.bin'), json<Territorio>('territorio.json'), leggi('terreno.bin'), json<Edificio[]>('edifici.json'), json<import('./tappa').Tappa[]>('prove.json'), leggi('alberi.bin'), leggi('tetti.bin'), leggi('piazzali.bin'), json<import('./dettagli').FileDettagli>('dettagli.json')]);
   const c = new Uint8Array(te); if (c.length !== e.length * 3) throw new Error('tetti.bin non corrisponde a edifici.json');
   e.forEach((x, i) => { const k = (c[i * 3]! << 16) | (c[i * 3 + 1]! << 8) | c[i * 3 + 2]!; if (k) TETTI.set(x, k); });
-  return { piazzali: new Uint16Array(pi), alberi: new Alberi(v, t.terreno, 96), grafo: new Grafo(g, new Int16Array(b), new Uint8Array(l)), terreno: new Terreno(t.terreno, new Uint16Array(q)), territorio: t, edifici: e, tappe: p };
+  return { dettagli: dt, piazzali: new Uint16Array(pi), alberi: new Alberi(v, t.terreno, 96), grafo: new Grafo(g, new Int16Array(b), new Uint8Array(l)), terreno: new Terreno(t.terreno, new Uint16Array(q)), territorio: t, edifici: e, tappe: p };
 }

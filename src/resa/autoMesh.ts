@@ -27,7 +27,7 @@ class Pezzi { // triangoli colorati, sfaccettati
 }
 const NERO = 0x1d1f25, VETRO = 0x2a3444, GOMMA = 0x212126;
 function costruisci(auto: Auto): { corpo: THREE.BufferGeometry; luci: THREE.BufferGeometry; stop: THREE.BufferGeometry; ruota: THREE.BufferGeometry; numeri: THREE.BufferGeometry } {
-  const c = auto.cfg, m = MODELLI[c.id] ?? MODELLI['airone']!, o = new Pezzi(), luci = new Pezzi(), stop = new Pezzi(), g0 = -c.baricentro, za = -c.passo * (1 - c.pesoAnt), zp = c.passo * c.pesoAnt, W = c.carreggiata / 2 + 0.075, R = c.raggio;
+  const c = auto.cfg, m = MODELLI[c.id] ?? MODELLI['airone']!, o = new Pezzi(), luci = new Pezzi(), stop = new Pezzi(), g0 = -c.baricentro, za = -c.passo * (1 - c.pesoAnt), zp = c.passo * c.pesoAnt, W = c.carreggiata / 2 + (c.id === 'airone' ? 0.13 : 0.075), R = c.raggio;
   const sez = m.sezioni.map(([r, d, w, h, b]) => { const z = (r === 'a' ? za : zp) + d, x = W * w, y = g0 + h, f = g0 + m.fondo + (Math.abs(w - 1) > 0.1 ? 0.06 : 0), meta = f + (y - f) * 0.45; return { z, p: [[0, f], [x * 0.9, f], [x, f + 0.07], [x, meta], [x * 0.985, y - 0.07], [x * 0.93, y], [x * m.strisce, y + b], [0, y + b]] as [number, number][] }; });
   const tinte = [NERO, NERO, m.fiancata, m.corpo, m.corpo, m.corpo, m.fascia];
   for (let i = 0; i + 1 < sez.length; i++) for (let j = 0; j < 7; j++) { const A = sez[i]!, B = sez[i + 1]!, a = A.p[j]!, b = A.p[j + 1]!, d = B.p[j]!, e = B.p[j + 1]!; o.doppio([a[0], a[1], A.z], [b[0], b[1], A.z], [e[0], e[1], B.z], [d[0], d[1], B.z], tinte[j]!); }
