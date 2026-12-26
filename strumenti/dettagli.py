@@ -9,6 +9,7 @@ from collections import Counter
 from shapely import LineString, MultiPolygon, Point, Polygon, STRtree, prepare, unary_union
 from comune import GREZZI, RADICE, USCITA, Grafo, proietta
 from ortofoto import colore
+import cartelli
 
 g = Grafo(); W = np.fromfile(USCITA / "larghezze.bin", "u1") / 10; K = np.r_[0, np.cumsum([a["n"] + 1 for a in g.archi])]
 V = np.vstack([p[:, :2] for p in g.punti]); AV = np.concatenate([np.full(len(p), i) for i, p in enumerate(g.punti)]); DV = np.vstack([np.gradient(p[:, :2], axis=0) for p in g.punti])
@@ -147,6 +148,9 @@ def main():
             if Polygon(c).exterior.is_ccw is False: c = c[::-1]
             isole.append([tinta, *[dm(v) for xy in c for v in xy]])
     D["isole"] = isole; print("isole", len(isole), Counter(i[0] for i in isole))
+    # cartelli e lampioni riconosciuti nelle foto Mapillary (cartelli.py)
+    D["pali"], luci = cartelli.disponi(strada, isole, D["arresti"], [(p[1] / 10, p[2] / 10) for p in punti if p[0].startswith("lampione")], [[v / 10 for v in l[1:]] for l in linee if l[0] in ("spartitraffico", "newjersey")], [Polygon(np.reshape(e[2], (-1, 2)) / 10).buffer(0) for e in EDIF])
+    for x, y in luci: q = strada(x, y)[2]; punti.append(["lampione", dm(x), dm(y), gradi(q - (x, y))])
     D["campi"] = json.loads((RADICE / "strumenti/campi.json").read_text())   # da campi.py
     vetture = RADICE / "strumenti/auto.json"
     if vetture.exists(): D.update(json.loads(vetture.read_text()))   # da auto_foto.py: auto in sosta e righe degli stalli

@@ -38,11 +38,12 @@ Gioco di rally 3D nel browser sulle strade reali di San Marino, scala 1:1. Titol
 - **Nomi delle attività**: reali, in carattere neutro, mai marchi. Quelle lette nelle foto in `strumenti/insegne_foto.json` prevalgono su OSM. Da ricontrollare prima di un uso commerciale.
 - **Dettagli dei luoghi**: rilevati o verificati a occhio, tutti in `dettagli.json`. Monumenti modellati a mano in `monumenti.ts`. Fonti e incertezze in `docs/dati.md` e `docs/luoghi.md`.
 
+- **Segnaletica verticale**: cartelli veri da Mapillary (`strumenti/cartelli.json`), disegni originali in `src/resa/cartelli.ts`. Mai aggiungerne a mano senza una foto. Google Maps Platform non si usa come fonte: le condizioni lo vietano (`docs/luoghi.md`).
 - **Versioni**: `versione.json` si crea a ogni costruzione; il gioco lo rilegge all'apertura e si riapre da solo se il browser ha una copia vecchia (`src/versione.ts`). La data è nel menu, in fondo.
 
 ## Architettura
 - `src/nucleo/`: dati, tappe, suolo, fisica (120 Hz), ostacoli, campi e distributori, gara, pilota automatico. Nessuna dipendenza da grafica o browser.
-- `src/resa/`: Three.js. `mondo.ts` carica settori di 96 m attorno all'auto; `camera.ts` ha le quattro inquadrature; `palette.ts` i colori; `strade.ts`, `case.ts`, `vegetazione.ts`, `allestimento.ts` i generatori; `trame.ts` foglie ed erba; `lontano.ts` lo sfondo; `titano.ts` rupe, bosco e tre rocche; `segnali.ts`, `arredo.ts`, `passerelle.ts`, `soste.ts`, `monumenti.ts`, `campi.ts` i dettagli dei luoghi, da `src/nucleo/dettagli.ts`. I settori si costruiscono a tempo limitato per fotogramma, le risorse si caricano prima della partenza.
+- `src/resa/`: Three.js. `mondo.ts` carica settori di 96 m attorno all'auto; `camera.ts` ha le quattro inquadrature; `palette.ts` i colori; `strade.ts`, `case.ts`, `vegetazione.ts`, `allestimento.ts` i generatori; `trame.ts` foglie ed erba; `lontano.ts` lo sfondo; `titano.ts` rupe, bosco e tre rocche; `segnali.ts`, `cartelli.ts`, `arredo.ts`, `passerelle.ts`, `soste.ts`, `monumenti.ts`, `campi.ts` i dettagli dei luoghi, da `src/nucleo/dettagli.ts`. I settori si costruiscono a tempo limitato per fotogramma, le risorse si caricano prima della partenza.
 - `src/ui/`: HTML e CSS. `src/ingressi.ts`: tastiera e gamepad. `src/main.ts`: ciclo di gioco.
 - Riferimento: x est, y quota, z = −nord, metri. Direzione 0 verso nord, positiva a sinistra.
 - `?sviluppo` nell'indirizzo mostra il pannello di regolazione, `?tappa=le-tane` sceglie la prova.
@@ -71,6 +72,7 @@ python3 piazzali.py            # aree pavimentate
 python3 vegetazione.py         # alberi e arbusti
 python3 auto_foto.py 0 4       # auto in sosta, parte 0 di 4 (serve torch, circa 30 minuti in tutto); senza argomenti unisce in auto.json
 python3 campi.py [foglio.jpg]  # righe dei campi agganciate all'ortofoto -> campi.json; il foglio serve al controllo, fuori dal deposito
+python3 cartelli.py            # cartelli e lampioni da Mapillary -> cartelli.json (serve la chiave in MLY, circa 1 minuto); poi dettagli.py
 python3 dettagli.py            # segnaletica, rotatorie, insegne, isole, auto, campi, distributori -> dettagli.json
 node strumenti/spiazzi.mjs     # dalla radice, sempre per ultimo: spianate di parcheggi, campi e distributori -> spiazzi.bin (circa 40 s)
 python3 superstrada.py         # dopo grafo.py e prove.py: larghezze, segnaletica e spartitraffico; poi dettagli.py
@@ -90,6 +92,7 @@ Ogni nuova esecuzione di `grafo.py` rinumera gli archi: rieseguire sempre `terri
 - `larghezze.bin`: uint8 in decimetri, n+1 campioni per arco, nell'ordine degli archi. Negli archi: `misurata`, `mezzeria` (0 assente, 1 tratteggiata, 2 continua), `strisce`.
 - `alberi.bin`: 5 byte per pianta, uint16 x e y in quarti di metro da x0, y0 del terreno, uint8 specie × 64 + altezza.
 - `dettagli.json`: decimetri, tranne `rotonde` e `luoghi` in metri; tipi in `src/nucleo/dettagli.ts`. `auto` = [x, y, gradi, lunghezza, tinta], `stalli` = [x1, y1, x2, y2]. `insegne` = [x, y, gradi, largo, fila, tipo, nome] più, se letta in una foto, [quota sul suolo, altezza, colore fondo, colore testo].
+- `dettagli.json`, `pali` = [x, y, gradi verso cui guarda, 1 se su un'isola, codici dall'alto in basso].
 - `spiazzi.bin`: blocchi di 17×17 nodi a 2 m, scarti in unità di 4 cm e maschera delle zone piane, formato in `Spiazzi` di `dati.ts`.
 - `facciate.json`: righe [indice edificio, colore (-1 ignoto), piani, balconi, oscuranti, terra, muro], codici in `src/nucleo/facciate.ts`.
 - `tetti.bin`: r, g, b per edificio nell'ordine di `edifici.json`. `piazzali.bin`: lunghezze alternate vuoto/pieno sulle celle da 6 m di `UsoSuolo`.
