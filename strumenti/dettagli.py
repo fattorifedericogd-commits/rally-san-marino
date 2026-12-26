@@ -45,6 +45,29 @@ def insegna(nome, x, y, cat, muri, occupati):
     k = occupati.get(best[4], 0); occupati[best[4]] = k + 1
     return [dm(best[1][0]), dm(best[1][1]), gradi(best[2]), dm(min(best[3] * .85, 14)), k, cat, nome] if k < 4 else None
 
+def insegna_foto(r, muri):
+    """Insegna letta in una foto: agganciata alla parete più vicina che guarda dalla parte giusta, con quota, altezza e colori suoi."""
+    P, idx = muri; best = None; o = np.array([r["x"], r["y"]]); g = np.radians(r["dir"]); verso = np.array([np.cos(g), np.sin(g)])
+    for i in idx.query(Point(o).buffer(6)):
+        c = np.array(P[i].exterior.coords); segno = 1 if P[i].exterior.is_ccw else -1
+        for a, b in zip(c[:-1], c[1:]):
+            l = np.hypot(*(b - a))
+            if l < 1.2: continue
+            n = np.array([b[1] - a[1], a[0] - b[0]]) / l * segno; t = np.clip((o - a) @ (b - a) / l, min(r["largo"], l) / 2, l - min(r["largo"], l) / 2); q = a + (b - a) / l * t; v = np.hypot(*(q - o)) + 5 * (1 - n @ verso) + .8 * max(0, r["largo"] - l)
+            if best is None or v < best[0]: best = (v, q, n, l)
+    if best is None or best[0] > 7: return None
+    largo = min(r["largo"], best[3] * .95); alta = np.clip(largo * 64 / (21 * len(r["nome"]) + 40), .4, 1.5)
+    return [dm(best[1][0]), dm(best[1][1]), gradi(best[2]), max(12, dm(largo / .9)), 0, r["tipo"], r["nome"], max(dm(r["z"]), 26), dm(alta), r["fondo"], r["testo"]]
+
+def accorcia(nome, n=42):
+    """Nomi troppo lunghi per una tabella: solo la parte prima del trattino, mai una parola a metà né un articolo in coda."""
+    if len(nome) <= n: return nome
+    v = nome.split(" - ")[0]; v = (v if len(v) <= n else v[:n + 1].rsplit(" ", 1)[0]).split()
+    while len(v) > 1 and v[-1].lower() in {"di", "della", "san", "per", "la", "il", "i", "e", "nostro", "scuola"}: v.pop()
+    return " ".join(v).rstrip(" ,-(")
+
+EDIF = json.loads((USCITA / "edifici.json").read_text())
+DISTR = json.loads((RADICE / "strumenti/distributori.json").read_text())
 def main():
     import osmium
     conf = Polygon(np.array(json.loads((USCITA / "territorio.json").read_text())["confine"]).reshape(-1, 2) / 10).buffer(60); prepare(conf); D = dict(unita="dm, gradi da est in senso antiorario")
@@ -58,7 +81,7 @@ def main():
         if not tipo or not nome or tipo in FERMA or (nome, round(x / 40), round(y / 40)) in visti or not conf.contains(Point(x, y)): return
         if tipo == "edificio" and (t.get("historic") or t["building"] in ("church", "chapel", "cathedral", "tower", "basilica", "castle")): return
         visti.add((nome, round(x / 40), round(y / 40))); cat = "grande" if tipo in ("supermarket", "mall", "department_store", "doityourself", "hotel", "edificio", "electronics", "works") else "banca" if tipo in ("bank", "post_office") else "farmacia" if tipo == "pharmacy" else "bar" if tipo in ("bar", "cafe", "restaurant", "pub", "ice_cream", "fast_food") else "negozio"
-        r = insegna(nome[:34], x, y, cat, muri, occ)
+        r = insegna(accorcia(nome), x, y, cat, muri, occ)
         if r: insegne.append(r)
     for o in osmium.FileProcessor(str(GREZZI / "osm/san_marino.osm.pbf")).with_locations():
         t = dict(o.tags)
@@ -80,7 +103,13 @@ def main():
             elif t.get("power") in ("tower", "pole") or mm == "utility_pole": metti("traliccio" if t.get("power") == "tower" else "palo")
             elif mm in ("mast", "tower", "communications_tower"): metti("antenna")
             elif am in ("bench", "waste_basket", "fountain", "drinking_water", "post_box", "telephone"): metti({"bench": "panchina", "waste_basket": "cestino", "fountain": "fontana", "drinking_water": "fontanella", "post_box": "posta", "telephone": "posta"}[am])
-            elif am == "fuel": metti("pompe", False, t.get("name") or t.get("brand") or "")
+            elif am == "fuel" and (k := DISTR.get(str(o.id))):
+                pianta = via = None; nome = t.get("name") or t.get("brand") or ""
+                if "pianta" in k: dx, dy, l, m, r = k["pianta"]; r = math.radians(r); pianta = [(x + dx + u * l / 2 * math.cos(r) - z * m / 2 * math.sin(r), y + dy + u * l / 2 * math.sin(r) + z * m / 2 * math.cos(r)) for u, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                elif not k.get("senza"):   # la pensilina è l'edificio sotto il nodo o il più vicino
+                    c = sorted((Polygon(np.reshape(e[2], (-1, 2)) / 10).distance(Point(x, y)) + (0 if e[1] == "roof" else 4), i) for i, e in enumerate(EDIF) if abs(e[2][0] / 10 - x) < 60 and abs(e[2][1] / 10 - y) < 60)[0]; pianta = np.reshape(EDIF[c[1]][2], (-1, 2))[:-1] / 10 + k.get("sposta", (0, 0)); via = EDIF[c[1]][2][:2]
+                cx, cy = (x, y) if pianta is None else np.mean(pianta, 0); ds, a, q, v, w = strada(cx, cy); lato = np.array([cx, cy]) - q; lato = lato / (np.hypot(*lato) or 1); p = next(p for t in range(8, 40) if pianta is None or Polygon(pianta).distance(Point(p := q + lato * (w + 1.6) + v * t)) > 1.5) if pianta is not None else q + lato * (w + 1.6) + v * 8
+                D.setdefault("distributori", []).append({"nome": nome, "x": dm(cx), "y": dm(cy), "dir": gradi(v), "pianta": None if pianta is None else [dm(c) for q_ in pianta for c in q_], "via": via, "colori": [k["fascia"], k["riga"], k["colonne"]], "totem": [dm(p[0]), dm(p[1]), gradi(v), k["totem"]]})
             elif t.get("historic") == "railway_car":   # orientamento letto sull'ortofoto
                 punti.append(["vagone", 634, -1330, 104, "motrice"] if math.hypot(x - 65, y + 129) < 5 else ["vagone", dm(x), dm(y), 143 if math.hypot(x - 815, y - 1330) < 30 else gradi(v)])
             elif (t.get("tourism") == "artwork" or t.get("historic") in ("monument", "memorial")) and t.get("memorial") != "plaque":
@@ -101,6 +130,8 @@ def main():
     for e in json.loads((GREZZI / "osm/strade.json").read_text())["elements"]: tag.setdefault(e["id"], {}).update(e.get("tags") or {})   # lo stesso tratto può comparire due volte
     D["marciapiedi"] = [[a["id"], {"both": 3, "left": 1, "right": 2}[s]] for a in g.archi if (s := tag.get(a["way"], {}).get("sidewalk")) in ("both", "left", "right")]
     linee += [["guardrail", *[dm(v) for v in q]] for q in json.loads((RADICE / "strumenti/guardrail.json").read_text())]
+    sp = json.loads((RADICE / "strumenti/spartitraffico.json").read_text()); linee += [[l[0], *[dm(v) for v in l[1:]]] for l in sp["linee"]]; punti += [["lampione_doppio", dm(x), dm(y), g] for x, y, g in sp["lampioni"]]
+    linee += [["ponte_confine", *[dm(v) for v in (2661.1, 4714.3, 2682.7, 4701.8)]], ["ponte_traliccio", *[dm(v) for v in (1633.2, 3266.1, 1594.5, 3281.0)]]]   # passerelle pedonali: estremi da OSM
     # isole spartitraffico: vuoti piccoli chiusi tra le carreggiate misurate; colore mediano nella foto, ridotto a prato, chiaro o rosato
 
     fasce = []
@@ -116,6 +147,7 @@ def main():
             if Polygon(c).exterior.is_ccw is False: c = c[::-1]
             isole.append([tinta, *[dm(v) for xy in c for v in xy]])
     D["isole"] = isole; print("isole", len(isole), Counter(i[0] for i in isole))
+    D["campi"] = json.loads((RADICE / "strumenti/campi.json").read_text())   # da campi.py
     vetture = RADICE / "strumenti/auto.json"
     if vetture.exists(): D.update(json.loads(vetture.read_text()))   # da auto_foto.py: auto in sosta e righe degli stalli
     # partenze del giro libero: sulla strada più vicina al luogo, a 50-90 m, rivolte verso il luogo
@@ -131,6 +163,12 @@ def main():
                 if m is None or q > m[0]: m = (q, [nome, round(float(p[i, 0]), 1), round(float(p[i, 1]), 1), round(math.degrees(math.atan2(v[1] * verso, v[0] * verso)))])
         return m[1]
     D["luoghi"] = [partenza(*l) for l in json.loads((RADICE / "strumenti/luoghi.json").read_text())]
+    for r in json.loads((RADICE / "strumenti/insegne_foto.json").read_text())["insegne"]:
+        q = insegna_foto(r, muri)
+        if q is None: print("insegna senza parete:", r["nome"]); continue
+        if r.get("sostituisce"):
+            v = [i for i in insegne if i[6] == r["sostituisce"] and np.hypot(i[0] - q[0], i[1] - q[1]) < 1600]; insegne[:] = [i for i in insegne if i not in v]; print("sostituita" if v else "DA SOSTITUIRE NON TROVATA:", r["sostituisce"])
+        insegne.append(q)
     D.update(punti=punti, linee=linee, insegne=insegne, rotonde=rot); (USCITA / "dettagli.json").write_text(json.dumps(D, ensure_ascii=False, separators=(",", ":")))
     
     print("strisce", Counter(s[5] for s in D["strisce"]), "oblique", sum(abs(s[4]) > 15 for s in D["strisce"])); print("arresti", len(D["arresti"]), "insegne", len(insegne), "marciapiedi", len(D["marciapiedi"])); print("punti", Counter(p[0] for p in punti)); print("linee", Counter(l[0] for l in linee), "guardrail m", round(sum(LineString(np.array(l[1:]).reshape(-1, 2) / 10).length for l in linee if l[0] == "guardrail")))

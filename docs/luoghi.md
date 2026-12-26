@@ -18,10 +18,12 @@ Venti vedute note, confrontate con foto reali dallo stesso punto e corrette. Poi
 | Fonte | Uso | Licenza | Stato |
 |---|---|---|---|
 | OpenStreetMap | edifici, boschi, campi, muri | ODbL 1.0, attribuzione | in uso |
+| [KartaView](https://wiki.openstreetmap.org/wiki/KartaView) | facciate, superstrada, passerelle | CC BY-SA 4.0 | 1.435 foto della superstrada, usate solo per guardare e misurare |
+| Copernicus DEM GLO-30 | quote delle strade | uso libero con dicitura | in uso |
 | TINITALY 1.1, INGV | rilievo | CC BY 4.0, attribuzione | in uso |
 | Copernicus Sentinel-2 | colori del territorio | accesso libero e gratuito; dicitura da citare da verificare | raggiungibile |
 | Wikimedia Commons | aspetto dei luoghi | varia per ogni file, da annotare una per una | oggi rifiuta le richieste (429), da riprovare |
-| Mapillary | aspetto delle strade | CC BY-SA per i contenuti degli utenti | serve una chiave gratuita |
+| [Mapillary](https://www.mapillary.com) | facciate fuori dalla superstrada | CC BY-SA 4.0 | 9.995 foto nel territorio, usate solo per guardare e misurare |
 | Meta e World Resources Institute, CHMv2 | alberi | CC BY 4.0, attribuzione | in uso |
 | Ortofoto AGEA, Regione Emilia-Romagna | misure di strade, edifici, piazzali | da verificare, nessuna immagine ridistribuita | in uso solo per misurare |
 | [Panoramax](https://api.panoramax.xyz) | 125 foto stradali, quasi tutte in Città | CC BY-SA 4.0 | da usare come riferimento per il centro |
@@ -62,7 +64,7 @@ Dentro le mura gli edifici sono in conci di arenaria color miele, come nelle fot
 
 ## Nomi delle attività
 
-I nomi reali sono scritti in carattere neutro, senza marchi né colori aziendali. Prima di un uso commerciale vanno ricontrollati.
+I nomi reali sono scritti in carattere neutro, senza marchi. I colori vengono dalle foto solo per le pensiline dei distributori e per le 44 insegne lette nelle foto (`strumenti/insegne_foto.json`); le altre hanno tinte generiche. Prima di un uso commerciale vanno ricontrollati.
 
 ## Rotatorie
 

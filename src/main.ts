@@ -24,7 +24,7 @@ import { Interfaccia, tempo, type Prova, type Scelta } from './ui/interfaccia';
 
 const radice = document.getElementById('gioco')!, ui = new Interfaccia(radice), parametri = new URLSearchParams(location.search), sviluppo = import.meta.env.DEV || parametri.has('sviluppo');
 const GRAFICA: Record<Livello, Qualita & { pixel: number; ombra: number }> = {
-  basso: { raggio: 3, erba: 0, fogliame: -1, pixel: 1, ombra: 1024 }, medio: { raggio: 4, erba: 0.55, fogliame: 0, pixel: 1.25, ombra: 2048 }, alto: { raggio: 5, erba: 1, fogliame: 1, pixel: 2, ombra: 4096 },
+  basso: { raggio: 3, erba: 0, fogliame: -1, pixel: 1, ombra: 1024 }, medio: { raggio: 4, erba: 0.36, fogliame: 0, pixel: 1.25, ombra: 2048 }, alto: { raggio: 5, erba: 0.8, fogliame: 1, pixel: 2, ombra: 4096 },
 };
 
 const LIBERO = 'giro-libero', VUOTO = (): Allestimento => ({ portali: [], balle: [], frecce: [], bandiere: [], paletti: [], pubblico: [], fettucce: [], curve: [] });

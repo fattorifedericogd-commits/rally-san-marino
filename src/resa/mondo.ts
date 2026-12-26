@@ -10,7 +10,8 @@ import { arredo } from './arredo';
 import { edifici, muri } from './case';
 import { monumenti } from './monumenti';
 import { Costruttore } from './costruttore';
-import { matCase, matErba, matFoglie, matStrada, matSuolo, preparaUso, retinato } from './materiali';
+import { matCase, matErba, matFoglie, matFoglieOmbra, matMuri, matStrada, matSuolo, preparaUso, retinato } from './materiali';
+import { campo, matReti, Reti, stazione, tribuna } from './campi';
 import { PALETTE } from './palette';
 import { marciapiedi, segnaletica } from './segnali';
 import { insegne, modelloAuto, soste } from './soste';
@@ -23,7 +24,7 @@ interface Settore { gruppo: THREE.Group; erba: THREE.InstancedMesh | null; pront
 export class Mondo {
   readonly radice = new THREE.Group(); readonly uso: UsoSuolo; private readonly paesaggio: Paesaggio; private readonly settori = new Map<string, Settore>(); private readonly collisi = new Set<string>(); private readonly pezzi = new Map<string, [Nastro, number][]>();
   private readonly geo = [specie(0), specie(1), specie(2)] as const; private readonly filo = ciuffo(); private readonly auto = [true, false].map((v) => [0, 1, 2, 3].map((t) => modelloAuto(t, v))); private readonly dettagli: Dettagli; private coda: [number, number][] = []; private centro = ''; private corrente: { g: Generator<void, void>; k: string } | null = null; private nuovi: THREE.Object3D[] = [];
-  private readonly mat = { arredo: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), segnali: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -180 })), soste: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), terreno: matSuolo({}), margini: matSuolo({ polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -15 }, false, {}, true), laterali: matStrada(1), prova: matStrada(2), foglie: matFoglie(), case: matCase(), muri: retinato(new THREE.MeshLambertMaterial({ vertexColors: true })), erba: matErba() };
+  private readonly ombraFoglie = matFoglieOmbra(); private readonly mat = { arredo: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), segnali: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -180 })), reti: matReti(), campi: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -90 }), soste: retinato(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })), terreno: matSuolo({}), margini: matSuolo({ polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -15 }, false, {}, true), laterali: matStrada(1), prova: matStrada(2), foglie: matFoglie(), case: matCase(), muri: matMuri(), erba: matErba() };
   readonly foro = { value: new THREE.Vector3(0, 0, 0) }; private readonly p = nuovoPunto(); private readonly c = new THREE.Color(); qualita: Qualita = { raggio: 5, erba: 0.6, fogliame: 1 };
   constructor(private readonly dati: Dati, private readonly suolo: Suolo, private readonly ostacoli: Ostacoli) {
     this.uso = new UsoSuolo(dati); suolo.pavimento = this.uso.pavimento; preparaUso(this.uso); this.paesaggio = new Paesaggio(dati, this.uso, suolo, LATO); this.dettagli = new Dettagli(dati, suolo, LATO);
@@ -32,6 +33,7 @@ export class Mondo {
   cambiaQualita(q: Qualita): void { this.qualita = q; this.centro = ''; }
   private *terreno(x0: number, z0: number): Generator<void, THREE.Mesh> {
     let vicino = false; for (let i = 0; i <= 3 && !vicino; i++) for (let j = 0; j <= 3; j++) if (this.suolo.vicinoAStrada(x0 + (i * LATO) / 3.01, z0 + (j * LATO) / 3.01)) { vicino = true; break; }
+    for (let i = 0; i < 3 && !vicino; i++) for (let j = 0; j < 3; j++) if (this.dati.terreno.spiazzi?.nel(x0 + 16 + i * 32, z0 + 16 + j * 32)) { vicino = true; break; } // le spianate chiedono il reticolo da 2 m
     const n = vicino ? 48 : 16, d = LATO / n, m = n + 3, h = new Float32Array(m * m), giu = new Float32Array(m * m), bo = new Float32Array(m * m), p = this.p;
     for (let r = 0; r < m; r++) { for (let c = 0; c < m; c++) { const o = r * m + c; this.suolo.punto(x0 + (c - 1) * d, z0 + (r - 1) * d, p); h[o] = p.h; giu[o] = Math.max(0.45 * morbido((2.3 - p.bordo) / 1.1), vicino && this.dettagli.occupato(x0 + (c - 1) * d, z0 + (r - 1) * d) ? 0.4 : 0); bo[o] = p.carreggiata; } if (r % 6 === 5) yield; }
     const q = n + 1, tot = q * q + q * 4, v = new Float32Array(tot * 3), nn = new Float32Array(tot * 3), k = new Float32Array(tot), ix: number[] = [], t = new THREE.Vector3();
@@ -47,7 +49,7 @@ export class Mondo {
   private piante(l: Albero[]): THREE.InstancedMesh[] {
     const o: THREE.InstancedMesh[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3();
     for (const sp of Object.keys(this.geo[2]) as Albero['specie'][]) {
-      const e = l.filter((a) => a.specie === sp); if (!e.length) continue; const w = new THREE.InstancedMesh(this.geo[2][sp], this.mat.foglie, e.length); w.userData['sp'] = sp;
+      const e = l.filter((a) => a.specie === sp); if (!e.length) continue; const w = new THREE.InstancedMesh(this.geo[2][sp], this.mat.foglie, e.length); w.userData['sp'] = sp; w.customDepthMaterial = this.ombraFoglie;
       e.forEach((a, i) => { const f = (a.tinta * 7919) % 1; w.setMatrixAt(i, m.compose(t.set(a.x, a.y - 0.1, a.z), q.setFromAxisAngle(su, a.giro), s.set(a.alto, a.alto * (0.88 + f * 0.24), a.alto))); this.c.set(sp === 'latifoglia' ? PALETTE.chiome[Math.floor(a.tinta * 6.99)]! : sp === 'vite' ? PALETTE.viti[(Math.round(this.uso.angolo(a.x, a.z) * 80) + (f > 0.8 ? 1 : 0)) % 4]! : PALETTE[sp]); this.c.offsetHSL((f - 0.5) * 0.02, 0, (f - 0.5) * 0.05); w.setColorAt(i, this.c); });
       w.castShadow = true; w.receiveShadow = true; w.computeBoundingSphere(); o.push(w);
     }
@@ -55,8 +57,8 @@ export class Mondo {
   }
   /** Ciuffi vicino alla strada, dove la camera li vede. */
   private *erba(c: number, r: number): Generator<void, THREE.InstancedMesh | null> {
-    const max = Math.round(5200 * this.qualita.erba), prove = max * 5, rnd = casuale(Math.imul(c, 9176) ^ Math.imul(r, 31337)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3(), l: THREE.Matrix4[] = [], p = this.p;
-    for (let i = 0; i < prove && l.length < max; i++) { if (i % 250 === 249) yield; const x = (c + rnd()) * LATO, z = (r + rnd()) * LATO, u = this.uso.in(x, z), a = rnd(), h = rnd(), g = rnd() * 6.28; if (u === USO.acqua || u === USO.roccia || u === USO.piazzale || (u === USO.coltivo && a > 0.25) || this.dettagli.occupato(x, z)) continue; this.suolo.punto(x, z, p); if (p.carreggiata < 0.7 || p.carreggiata > 20 || a < (p.carreggiata - 4) / 16) continue; const k = (0.26 + h * h * 0.42) * limita(0.55 + p.carreggiata * 0.2, 0.5, 1); l.push(m.compose(t.set(x, p.h - 0.04, z), q.setFromAxisAngle(su, g), s.set(k * 1.5, k, k * 1.5)).clone()); }
+    const max = Math.round(11000 * this.qualita.erba), prove = max * 5, rnd = casuale(Math.imul(c, 9176) ^ Math.imul(r, 31337)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3(), l: THREE.Matrix4[] = [], p = this.p;
+    for (let i = 0; i < prove && l.length < max; i++) { if (i % 250 === 249) yield; const x = (c + rnd()) * LATO, z = (r + rnd()) * LATO, u = this.uso.in(x, z), a = rnd(), h = rnd(), g = rnd() * 6.28; if (u === USO.acqua || u === USO.roccia || u === USO.piazzale || (u === USO.coltivo && a > 0.25) || this.dettagli.occupato(x, z) || this.dettagli.campi.nel(x, z, 0.4)) continue; this.suolo.punto(x, z, p); if (p.carreggiata < 0.7 || p.carreggiata > 20 || a < (p.carreggiata - 6) / 14) continue; const k = (0.3 + h * h * 0.5) * limita(0.55 + p.carreggiata * 0.2, 0.5, 1); l.push(m.compose(t.set(x, p.h - 0.09, z), q.setFromAxisAngle(su, g), s.set(k * 1.6, k, k * 1.6)).clone()); }
     if (!l.length) return null; const w = new THREE.InstancedMesh(this.filo, this.mat.erba, l.length); l.forEach((e, i) => w.setMatrixAt(i, e)); w.receiveShadow = true; w.computeBoundingSphere(); return w;
   }
   private *crea(c: number, r: number): Generator<void, void> {
@@ -64,16 +66,16 @@ export class Mondo {
     if (!(x0 + LATO < l.x0 || x0 > l.x1 || z0 + LATO < l.z0 || z0 > l.z1)) {
       const parti: THREE.Object3D[] = [yield* this.terreno(x0, z0)]; yield; const st = this.pezzi.get(k); if (st) parti.push(...(yield* strade(st, PEZZO, this.suolo, this.mat))); yield;
       const cont = yield* this.paesaggio.contenuto(c, r); yield; parti.push(...this.piante(cont.alberi)); yield; const e = edifici(cont.case, this.mat.case), m = muri(cont.muri, this.mat.muri); if (e) parti.push(e); if (m) parti.push(m);
-      if (cont.case.some((q) => q.modello)) { const a = new Costruttore(); monumenti(cont.case, a, this.suolo); if (!a.vuoto) { const w = new THREE.Mesh(a.geometria(), this.mat.arredo); w.castShadow = w.receiveShadow = true; parti.push(w); } }
+      if (cont.case.some((q) => q.modello || q.campo)) { const a = new Costruttore(); monumenti(cont.case, a, this.suolo); for (const q of cont.case) if (q.campo) tribuna(q, q.campo, this.suolo, a, q.pianta.length === 8 && !!q.campo.f.pista); if (!a.vuoto) { const w = new THREE.Mesh(a.geometria(), this.mat.arredo); w.castShadow = w.receiveShadow = true; parti.push(w); } }
       yield; const d = yield* this.dettagli.settore(c, r); if (d) { yield; parti.push(...(yield* this.luoghi(d))); }
-      if (!this.collisi.has(k)) { this.collisi.add(k); Paesaggio.ostacoli(cont, this.ostacoli); if (d) { Dettagli.ostacoli(d, this.ostacoli); for (const q of d.rotonde) ostacoliRotonda(q, this.suolo, this.ostacoli); } } g.add(...parti); g.traverse((o) => { o.matrixAutoUpdate = false; if (o !== g) { o.frustumCulled = false; this.nuovi.push(o); } });
+      if (!this.collisi.has(k)) { this.collisi.add(k); Paesaggio.ostacoli(cont, this.ostacoli); if (d) { this.dettagli.ostacoli(d, this.ostacoli); for (const q of d.rotonde) ostacoliRotonda(q, this.suolo, this.ostacoli); } } g.add(...parti); g.traverse((o) => { o.matrixAutoUpdate = false; if (o !== g) { o.frustumCulled = false; this.nuovi.push(o); } });
     }
     s.pronto = true; this.settori.set(k, s); this.radice.add(g);
   }
   /** Segnaletica, arredo, insegne e auto in sosta di un settore. */
   private *luoghi(d: Luoghi): Generator<void, THREE.Object3D[]> {
     const o: THREE.Object3D[] = [], a = new Costruttore(), metti = (q: Costruttore, m: THREE.Material, ombra: boolean): void => { if (q.vuoto) return; const w = new THREE.Mesh(q.geometria(), m); w.castShadow = ombra; w.receiveShadow = true; o.push(w); };
-    const t = segnaletica(d, this.suolo); yield; marciapiedi(d, a); yield; yield* arredo(d, this.suolo, a, t); metti(t, this.mat.segnali, false); metti(a, this.mat.arredo, true); yield; o.push(...soste(d.auto, this.auto[1]!, this.mat.soste)); const i = insegne(d.insegne); if (i) o.push(i); return o;
+    const t = segnaletica(d, this.suolo); yield; marciapiedi(d, a); yield; yield* arredo(d, this.suolo, a, t); if (d.campi.length || d.distributori.length) { const f = new Costruttore(), r = new Reti(); for (const c of d.campi) { yield; campo(c, this.suolo, this.dettagli.campi, { fondi: f, righe: t, o: a, reti: r }); } for (const q of d.distributori) stazione(q, this.suolo, a); metti(f, this.mat.campi, false); const w = r.oggetto(this.mat.reti); if (w) o.push(w); yield; } metti(t, this.mat.segnali, false); metti(a, this.mat.arredo, true); yield; o.push(...soste(d.auto, this.auto[1]!, this.mat.soste)); const i = insegne(d.insegne); if (i) o.push(i); return o;
   }
   private distanza(k: string): number { const [a, b] = k.split(',').map(Number) as [number, number], [c, r] = this.centro.split(',').map(Number) as [number, number]; return Math.max(Math.abs(a - c), Math.abs(b - r)); }
   private dettaglio(k: string): void {

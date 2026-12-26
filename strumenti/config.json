@@ -4,7 +4,10 @@
   "passo_campioni_m": 3.0,
   "scostamento_max_m": 1.5,
   "planimetria": { "onda_taglio_m": 18 },
-  "altimetria": { "sigma_dem_m": 2.0, "sigma_orizzontale_m": 8, "correlazione_errore_m": 40, "sigma_pendenza": 0.08, "correlazione_pendenza_m": 80, "huber_sigma": 2, "rampa_ponte_m": 12 },
+  "altimetria": { "sigma_pendenza": 0.08, "correlazione_pendenza_m": 100, "huber_sigma": 2, "rampa_ponte_m": 12,
+    "tinitaly": { "sigma_m": 8, "sigma_orizzontale_m": 20, "correlazione_errore_m": 80 },
+    "glo30": { "sigma_m": 1.7, "sigma_orizzontale_m": 8, "correlazione_errore_m": 50 },
+    "tracce": { "errore_max_punti": 3.2, "errore_min_punti": 0.8, "scarto_max_punti": 8 } },
   "pendenza_trasversale": { "max": 0.06, "raggio_pieno_m": 60 },
   "nota_larghezze": "Stime usate solo dove OSM non ha width. banchina = larghezza per lato.",
   "classi": {

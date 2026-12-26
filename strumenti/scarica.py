@@ -14,6 +14,7 @@ RICHIESTE = {
              'relation["landuse"];relation["natural"];node["natural"];node["historic"];way["historic"];node["place"];',
 }
 TINITALY = "https://tinitaly.pi.ingv.it/data_1.1/w48575_s10/w48575_s10.zip"
+GLO30 = "https://copernicus-dem-30m.s3.amazonaws.com/{t}/{t}.tif"
 TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
 def leggi(url, dati=None, attesa=50):
@@ -77,6 +78,33 @@ def altimetria():
     with ThreadPoolExecutor(8) as p:
         list(p.map(uno, [(x, y) for x in range(X(a["ovest"]), X(a["est"]) + 1) for y in range(Y(a["nord"]), Y(a["sud"]) + 1)]))
 
+def copernicus():
+    """Modello satellitare Copernicus GLO-30, seconda fonte delle quote."""
+    for n in range(int(CFG["area"]["sud"]), int(CFG["area"]["nord"]) + 1):
+        t = f"Copernicus_DSM_COG_10_N{n}_00_E012_00_DEM"; f = GREZZI / "glo30" / f"{t}.tif"
+        if not f.exists(): f.parent.mkdir(exist_ok=True); f.write_bytes(leggi(GLO30.format(t=t), attesa=300)); print(t, "ok", flush=True)
+
+def tracce():
+    """Tracce GPS pubbliche di OpenStreetMap che attraversano l'area, nel file originale (quello con le quote)."""
+    import bz2, gzip, re
+    a = CFG["area"]; D = GREZZI / "tracce"; ids = set()
+    if D.exists(): return
+    for i in range(4):
+        for j in range(4):
+            o, s = a["ovest"] + i * .04, a["sud"] + j * .035
+            for g in range(60):
+                t = leggi(f"https://api.openstreetmap.org/api/0.6/trackpoints?bbox={o:.4f},{s:.4f},{o + .04:.4f},{s + .035:.4f}&page={g}").decode("utf8", "replace")
+                ids |= set(re.findall(r"traces/(\d+)", t))
+                if t.count("<trkpt") < 5000: break
+    D.mkdir()
+    for k in sorted(ids, key=int):
+        try:
+            d = leggi(f"https://www.openstreetmap.org/traces/{k}/data"); d = gzip.decompress(d) if d[:2] == b"\x1f\x8b" else bz2.decompress(d) if d[:3] == b"BZh" else d
+            if d[:2] == b"PK": z = zipfile.ZipFile(io.BytesIO(d)); d = b"".join(z.read(n) for n in z.namelist() if n.endswith(".gpx"))
+            (D / f"{k}.gpx").write_bytes(d)
+        except Exception as e: print("  traccia", k, type(e).__name__)
+    print("tracce", len(list(D.iterdir())))
+
 if __name__ == "__main__":
     for d in ("osm", "tinitaly", "terrarium"): (GREZZI / d).mkdir(parents=True, exist_ok=True)
-    osm(); altimetria(); dettagli()
+    osm(); altimetria(); copernicus(); tracce(); dettagli()
