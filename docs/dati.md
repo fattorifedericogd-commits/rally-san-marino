@@ -51,7 +51,9 @@ Aggiornato alla fase 1. I numeri vengono dagli script in `strumenti/`, eseguiti 
 | Le Tane | 6,1 m | 91% | 31% |
 | The Legend | 6,4 m | 82% | 7% |
 
-- **Segnaletica**: mezzeria e strisce di bordo compaiono solo dove si leggono nell'ortofoto. Il tratteggio (3 m ogni 7,5) è una convenzione.
+- **Righe della carreggiata** (`righe.py`): l'ortofoto le vede solo dove sono fresche e scoperte, quindi ne mancavano molte. Ora valgono, in quest'ordine: foto stradale (248 tratti, 279 foto Mapillary lette a occhio, `strumenti/righe_foto.json`), stessa strada entro 900 m da una foto, ortofoto, regola per classe e larghezza. Su 311 km di strade dentro il confine la mezzeria passa da 89 a 186 km, le strisce di bordo da 76 a 290 km. **Stima**: le righe messe dalla regola. Mezzeria continua nelle curve con raggio sotto 90 m e tratteggiata nei rettilinei, dove la foto o la regola non distinguono; il tratteggio (3 m ogni 7,5) è una convenzione.
+- **Livelli** (`opere.py`): 56 impalcati, 17 gallerie o sottopassaggi da OSM. Quote e luce libera non sono pubblicate: la strada sotto passa a 5,7–6 m dall'altra, con rampe entro le pendenze ammesse. **Stima**. Parapetti, spalle e imbocchi sono modelli originali semplificati.
+- **Dislivelli tra le corsie** (`dislivelli.mjs`): sezioni di strada inclinate oltre il 10%, 5,9% prima e 1,1% ora; oltre il 25%, 2,1% prima e 0,4% ora. Il resto sono innesti di vie laterali su strade ripide.
 - **Fondo**: presente sul 63,6% dei km in San Marino, altrimenti dedotto dalla classe. Ogni arco riporta `fondo_osm` (0/1).
 - **Altezza degli edifici**: manca per 13.195 edifici su 13.678. In `edifici.json` vale 0 = sconosciuta ed è stimata dalla superficie. Provata la misura dalle ombre: su 474 edifici con i piani noti la correlazione è 0,2, quindi scartata.
 
@@ -154,6 +156,7 @@ File `public/dati/dettagli.json`, prodotto da `strumenti/dettagli.py`. Elementi 
 | Guardrail laterali (27 tratti, 1,5 km) | verificati a occhio uno per uno lungo le prove e su alcuni tratti principali | il resto del territorio non è rilevato. Il riconoscimento automatico è stato scartato: troppi errori |
 | Campi sportivi (57) | posizione OSM, righe agganciate a quelle visibili nell'ortofoto (`campi.py`), tipo, porte e fari letti a occhio (`campi_osservati.json`), colori mediani della foto | vedi sotto |
 | Distributori (18) | posizione OSM, pensiline da OSM o dall'ortofoto, colori dalle foto stradali (`distributori.json`) | vedi sotto |
+| Cestini (34), cassonetti (18), campane (4), armadietti (15), pali delle linee (47) | rilevati da Mapillary, classificati a occhio uno per uno sui ritagli (`strumenti/oggetti.json`) | posizione entro 2–3 m, spostati fuori dalla carreggiata; alcuni coincidono con quelli OSM e non si ripetono. Dove non ci sono foto mancano |
 | Semafori, fermate, pali, tralicci, funivia | OSM | modelli semplificati |
 | Insegne (319) | 275 da nomi e posizioni OSM, 44 lette nelle foto di Mapillary | solo nome in carattere neutro, nessun marchio. Le prime stanno sulla facciata più vicina alla strada; le seconde sulla parete su cui le proietta la foto, con larghezza, quota e colori (`strumenti/insegne_foto.json`) |
 | Auto in sosta (9.423) | riconosciute sull'ortofoto da una rete addestrata su questo territorio, `auto_foto.py`, poi tenute solo se attorno c'è asfalto, un'altra auto affiancata o un parcheggio OSM | nel gioco ne compaiono 8.990: 433 stanno dove il rilievo confonde un muro con un pendio, soprattutto sotto Città, e non si disegnano. Fronte e retro non si distinguono, la tinta è ridotta a poche classi |
@@ -187,7 +190,9 @@ Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza del
 ## Scelte e stime della fase 3
 
 - **Allestimento della prova**: balle, nastri, cartelli, archi e pubblico sono di gioco, collocati fuori dalla carreggiata.
-- **Vegetazione**: specie e colori autunnali sono interpretati, OSM non li riporta.
+- **Specie degli alberi** (`flora.py`, `specie.bin`): sedici specie, tredici forme.
+  - **Misurato**: sempreverdi dal colore della chioma nell'ortofoto 2023. Controprova su 1.066 alberi con tipo di foglia in OSM: riconosciute 64 conifere su 100, scambiate 7 latifoglie su 100. Nei boschi, dove l'ombra confonde, conta la graduatoria e la quota è fissata al 5% dell'inventario ufficiale.
+  - **Stimato**: la specie della singola latifoglia. Ambienti e proporzioni vengono dai tipi forestali di [Stato dell'ambiente della Repubblica di San Marino](https://www.cbd.int/doc/world/sm/sm-nr-misc-p1-it.pdf), Università di Urbino: roverella dominante, carpino nero sul Titano, castagni a Monte Cerreto e Murata, pioppi e salici lungo i corsi d'acqua. Colori d'autunno interpretati.
 - **Facciate rilevate** (`facciate.json`): 131 edifici lungo la superstrada, da Dogana a Città, con colore, piani, balconi, oscuranti e piano terra letti dalle foto. In 88 casi il colore è misurato anche sui pixel, con l'esposizione compensata.
 - **Facciate rilevate da Mapillary** (`fonte: "mapillary"` in `strumenti/facciate.json`): altri 278 edifici, soprattutto tra Gualdicciolo, Città, Cailungo, Borgo Maggiore, Serravalle e Dogana. Il totale sale a 400 su 7.920.
   - **Copertura**: 9.995 foto dentro il confine. Strade con una foto entro 18 m: principali 51%, secondarie 47%, terziarie 27%, locali 7–10%. Per prova: La Casa 16%, Chiesanuova 9%, I Laghi 5%, The Legend 1%, Piandavello e Le Tane nessuna. Edifici visibili in almeno una foto: 789.
@@ -197,13 +202,13 @@ Larghezza media della carreggiata sulle sei prove: da 5,8 a 7,1 m. Larghezza del
   - **Secondo passaggio**: 236 edifici con almeno due vedute leggibili, mostrati con tre punti di vista. 44 letti, compresi nei 268; gli altri 192 sono coperti da siepi, muri e alberi oppure ambigui. Sono esclusi mura, porte e monumenti modellati a mano.
 - **Facciate da insegna**: 174 edifici hanno il tipo dedotto dall'attività (supermercato, scuola, albergo, negozio), il colore è stimato.
 - **Tutte le altre facciate sono stime**: tinta estratta dai colori rilevati, piani dall'altezza. Ricavare il colore dei muri dalle ortofoto è stato provato e scartato: nessuna correlazione utile con i 132 rilevati lungo la superstrada.
-- **Conifere**: 55% dei sempreverdi oltre 6 m, quota stimata dalle foto.
 - **Muri lungo la strada**: tracciato OSM, altezza stimata se manca.
 - **Monte Titano**: cosa è dato e cosa è stima in `docs/luoghi.md`.
 
 ## Da risolvere
 
-- Gallerie con modello proprio e guardrail sul resto del territorio (fase 4).
+- Guardrail sul resto del territorio (fase 4).
+- Pannelli solari sui tetti: provato il riconoscimento dall'ortofoto, scartato. Su 33 candidati a occhio solo una parte erano pannelli, gli altri ombre.
 - Quote oltre l'area attuale per calanchi, costa di Rimini e mare (fase 4).
 - Colori reali degli edifici fuori dalla superstrada: servono altre foto, per esempio Mapillary con una chiave gratuita.
 

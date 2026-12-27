@@ -25,6 +25,7 @@ Venti vedute note, confrontate con foto reali dallo stesso punto e corrette. Poi
 | Copernicus Sentinel-2 | colori del territorio | accesso libero e gratuito; dicitura da citare da verificare | raggiungibile |
 | Wikimedia Commons | aspetto dei luoghi | varia per ogni file, da annotare una per una | oggi rifiuta le richieste (429), da riprovare |
 | [Mapillary](https://www.mapillary.com) | facciate fuori dalla superstrada | CC BY-SA 4.0 | 9.995 foto nel territorio, usate solo per guardare e misurare |
+| [Stato dell'ambiente, natura e biodiversità](https://www.cbd.int/doc/world/sm/sm-nr-misc-p1-it.pdf) | tipi di bosco e superfici | documento pubblico, usati solo i dati citati | in uso |
 | Meta e World Resources Institute, CHMv2 | alberi | CC BY 4.0, attribuzione | in uso |
 | Ortofoto AGEA, Regione Emilia-Romagna | misure di strade, edifici, piazzali | da verificare, nessuna immagine ridistribuita | in uso solo per misurare |
 | [Panoramax](https://api.panoramax.xyz) | 125 foto stradali, quasi tutte in Città | CC BY-SA 4.0 | da usare come riferimento per il centro |

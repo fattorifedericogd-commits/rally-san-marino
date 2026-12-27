@@ -151,6 +151,13 @@ def main():
     # cartelli e lampioni riconosciuti nelle foto Mapillary (cartelli.py)
     D["pali"], luci = cartelli.disponi(strada, isole, D["arresti"], [(p[1] / 10, p[2] / 10) for p in punti if p[0].startswith("lampione")], [[v / 10 for v in l[1:]] for l in linee if l[0] in ("spartitraffico", "newjersey")], [Polygon(np.reshape(e[2], (-1, 2)) / 10).buffer(0) for e in EDIF])
     for x, y in luci: q = strada(x, y)[2]; punti.append(["lampione", dm(x), dm(y), gradi(q - (x, y))])
+    # cestini, cassonetti, campane, armadietti e pali delle linee aeree: rilevati da Mapillary, poi classificati a occhio sui ritagli (oggetti.json)
+    case = [Polygon(np.reshape(e[2], (-1, 2)) / 10).buffer(0) for e in EDIF]; albero = STRtree(case); vicino = {"cestino": 3, "cassonetti": 14, "campana": 8, "armadietto": 5, "palo": 9}; ingombro = {"cassonetti": 1.1, "campana": 1, "armadietto": .5}
+    for tipo, x, y, _ in json.loads((RADICE / "strumenti/oggetti.json").read_text()):
+        ds, a, q, t, w = strada(x, y); lato = np.array([x, y]) - q; lato = lato / np.hypot(*lato) if np.hypot(*lato) > .3 else np.array([t[1], -t[0]]); m = w + .5 + ingombro.get(tipo, .3)
+        if ds < m: x, y = q + lato * m   # errore di posizione di 2-3 m: mai sulla carreggiata
+        if any(p[0] == tipo and np.hypot(p[1] / 10 - x, p[2] / 10 - y) < vicino[tipo] for p in punti) or any(case[i].contains(Point(x, y)) for i in albero.query(Point(x, y))): continue
+        punti.append([tipo, dm(x), dm(y), gradi(-lato)])
     D["campi"] = json.loads((RADICE / "strumenti/campi.json").read_text())   # da campi.py
     vetture = RADICE / "strumenti/auto.json"
     if vetture.exists(): D.update(json.loads(vetture.read_text()))   # da auto_foto.py: auto in sosta e righe degli stalli

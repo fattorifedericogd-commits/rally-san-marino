@@ -27,8 +27,8 @@ export interface Fili { tipo: string; punti: number[] }
 export interface Barriera { tipo: string; punti: number[] }
 export interface Settore { pali: Palo[]; campi: Campo[]; distributori: Distributore[]; barriere: Barriera[]; ponti: Fili[]; cose: Cosa[]; segni: Segno[]; insegne: Insegna[]; rotonde: Rotonda[]; auto: Sosta[]; stalli: number[][]; marciapiedi: number[][]; fili: Fili[]; parapetti: number[][]; isole: [string, ...number[]][] }
 
-const ALTI: Record<string, number> = { palo: 8, traliccio: 21, antenna: 24, lampione: 7, lampione_doppio: 9, semaforo: 3.4, autovelox: 1.9, fermata: 2.7, fontana: 1, statua: 2.6, busto: 1.9, stele: 2.2, liberta: 5.5, posta: 1.3, sbarra: 1.1 };
-const RAGGI: Record<string, number> = { traliccio: 1.3, antenna: 0.9, fontana: 1.1, statua: 0.6, busto: 0.35, stele: 0.5, liberta: 1.3 };
+const ALTI: Record<string, number> = { palo: 8, traliccio: 21, antenna: 24, lampione: 7, lampione_doppio: 9, semaforo: 3.4, autovelox: 1.9, fermata: 2.7, fontana: 1, statua: 2.6, busto: 1.9, stele: 2.2, liberta: 5.5, posta: 1.3, armadietto: 1.4, campana: 1.6, sbarra: 1.1 };
+const RAGGI: Record<string, number> = { traliccio: 1.3, antenna: 0.9, fontana: 1.1, statua: 0.6, busto: 0.35, stele: 0.5, liberta: 1.3, cassonetti: 0.7, campana: 0.75, armadietto: 0.35 };
 const vuoto = (): Settore => ({ pali: [], campi: [], distributori: [], cose: [], segni: [], insegne: [], rotonde: [], auto: [], stalli: [], marciapiedi: [], fili: [], parapetti: [], isole: [], barriere: [], ponti: [] });
 
 export class Dettagli {
@@ -56,7 +56,7 @@ export class Dettagli {
     }
     const perId = new Map(d.marciapiedi);
     dati.grafo.archi.forEach((a, i) => { // marciapiedi e parapetti seguono la carreggiata misurata
-      const lati = usati.has(i) ? 0 : perId.get(a.id) ?? 0, ponte = a.ponte && !a.galleria && a.classe !== 'footway' && a.classe !== 'path'; if (!lati && !ponte) return; const q = dati.grafo.punti[i]!, w = dati.grafo.larghezze[i]!, n = q.length / 3;
+      const lati = usati.has(i) ? 0 : perId.get(a.id) ?? 0, ponte = a.ponte && !a.opera && !a.galleria && a.classe !== 'footway' && a.classe !== 'path'; if (!lati && !ponte) return; const q = dati.grafo.punti[i]!, w = dati.grafo.larghezze[i]!, n = q.length / 3;
       const lungo = (j: number, s: number, fuori: number): [number, number] => { const h = Math.max(0, j - 1), k = Math.min(n - 1, j + 1), dx = q[k * 3]! - q[h * 3]!, dz = q[k * 3 + 2]! - q[h * 3 + 2]!, l = Math.hypot(dx, dz) || 1, m = s * (w[j]! / 20 + fuori); return [q[j * 3]! - (dz / l) * m, q[j * 3 + 2]! + (dx / l) * m]; };
       for (const s of [-1, 1]) for (let j = 0; j + 1 < n; j++) { const x = q[j * 3]!, z = q[j * 3 + 2]!; // s = 1 è la destra
         if (lati & (s < 0 ? 1 : 2)) this.in(x, z).marciapiedi.push([...lungo(j, s, 0.1), ...lungo(j + 1, s, 0.1), ...lungo(j + 1, s, 1.6), ...lungo(j, s, 1.6)]);
@@ -105,7 +105,7 @@ export class Dettagli {
     const muro = (ax: number, az: number, bx: number, bz: number, y0: number, y1: number): void => o.aggiungi({ tipo: 'parete', ax, az, bx, bz, y0, y1 }), scatola = (t: Posto, l: number, w: number, alto: number): void => { // rettangolo orientato
       const c = [[l, w], [l, -w], [-l, -w], [-l, w]].map(([u, v]) => [t.x + t.ax * u! - t.az * v!, t.z + t.az * u! + t.ax * v!]); for (let i = 0; i < 4; i++) { const a = c[i]!, b = c[(i + 1) % 4]!; muro(a[0]!, a[1]!, b[0]!, b[1]!, t.y - 0.3, t.y + alto); } };
     for (const t of s.auto) scatola(t, t.lungo / 2, 0.86, 1.4);
-    for (const t of s.cose) if (t.tipo === 'vagone') scatola(t, t.nome ? 5.7 : 3.2, 1.2, 3.4); else if (t.tipo === 'fermata_tetto') scatola({ ...t, x: t.x - t.ax * 0.7, z: t.z - t.az * 0.7 }, 0.1, 1.6, 2.4); else if (ALTI[t.tipo]) o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: RAGGI[t.tipo] ?? 0.12, y0: t.y, y1: t.y + ALTI[t.tipo]! });
+    for (const t of s.cose) if (t.tipo === 'vagone') scatola(t, t.nome ? 5.7 : 3.2, 1.2, 3.4); else if (t.tipo === 'cassonetti') scatola(t, 0.6, 2.7, 1.4); else if (t.tipo === 'fermata_tetto') scatola({ ...t, x: t.x - t.ax * 0.7, z: t.z - t.az * 0.7 }, 0.1, 1.6, 2.4); else if (ALTI[t.tipo]) o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: RAGGI[t.tipo] ?? 0.12, y0: t.y, y1: t.y + ALTI[t.tipo]! });
     for (const { punti: q } of s.barriere) muro(q[0]!, q[2]!, q[3]!, q[5]!, Math.min(q[1]!, q[4]!) - 0.5, Math.max(q[1]!, q[4]!) + 0.95);
     for (const { punti: q } of s.ponti) for (const [x, z] of [[q[0]!, q[1]!], [q[2]!, q[3]!]] as const) o.aggiungi({ tipo: 'tronco', x, z, r: 0.9, y0: -1e3, y1: 1e4 });
     for (const q of s.parapetti) muro(q[0]!, q[2]!, q[3]!, q[5]!, Math.min(q[1]!, q[4]!) - 0.5, Math.max(q[1]!, q[4]!) + 1);

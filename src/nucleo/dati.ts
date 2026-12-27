@@ -8,8 +8,8 @@ export type Fondo = 'asfalto' | 'pave' | 'ghiaia' | 'sterrato';
 export interface Arco {
   id: string; da: number; a: number; n: number; way: number; nome: number; classe: string;
   /** mediana in metri; il valore punto per punto è in `Grafo.larghezze` */ larghezza: number; larghezza_osm: 0 | 1; misurata: 0 | 1;
-  /** strisce lette nelle ortofoto: mezzeria 0 assente, 1 tratteggiata, 2 continua */ mezzeria: 0 | 1 | 2; strisce: 0 | 1; banchina: number; fondo: Fondo; fondo_osm: 0 | 1;
-  senso: -1 | 0 | 1; corsie: number; ponte: 0 | 1; galleria: 0 | 1; livello: number;
+  /** strisce lette nelle ortofoto: mezzeria 0 assente, 1 tratteggiata, 2 continua, 3 continua in curva e tratteggiata in rettilineo */ mezzeria: 0 | 1 | 2 | 3; strisce: 0 | 1; banchina: number; fondo: Fondo; fondo_osm: 0 | 1;
+  senso: -1 | 0 | 1; corsie: number; ponte: 0 | 1; galleria: 0 | 1; livello: number; /** tratto di rotatoria */ anello?: 0 | 1; /** 1 impalcato di un ponte, -1 galleria (strumenti/opere.py) */ opera?: 0 | 1 | -1; /** campioni iniziali e finali compresi nell'opera del tratto vicino */ capi?: [number, number];
 }
 interface GrafoJson { crs: string; origine: [number, number]; osm: string; licenza: string; nomi: string[]; nodi: [number, number, number][]; archi: Arco[] }
 
@@ -92,17 +92,17 @@ export class Spiazzi {
 
 /** Alberi rilevati dalla mappa delle chiome (formato in strumenti/vegetazione.py), raggruppati in settori quadrati. */
 export class Alberi {
-  private readonly da: Uint32Array; private readonly ordine: Uint32Array; private readonly q: DataView; readonly n: number; private readonly c0: number; private readonly r0: number; private readonly nc: number;
-  constructor(b: ArrayBuffer, private readonly g: Griglia, L: number) {
-    this.q = new DataView(b); const n = this.n = b.byteLength / 5; if (!Number.isInteger(n)) throw new Error('alberi.bin non valido');
+  private readonly da: Uint32Array; private readonly ordine: Uint32Array; private readonly q: DataView; private readonly sp: Uint8Array; readonly n: number; private readonly c0: number; private readonly r0: number; private readonly nc: number;
+  constructor(b: ArrayBuffer, sp: ArrayBuffer, private readonly g: Griglia, L: number) {
+    this.q = new DataView(b); const n = this.n = b.byteLength / 5; if (!Number.isInteger(n)) throw new Error('alberi.bin non valido'); this.sp = new Uint8Array(sp); if (this.sp.length !== Math.ceil(n / 2)) throw new Error('specie.bin non corrisponde ad alberi.bin');
     this.c0 = Math.floor(g.x0 / L); this.nc = Math.ceil(((g.colonne - 1) * g.passo) / L) + 2; this.r0 = Math.floor(-(g.y0 + (g.righe - 1) * g.passo) / L); const nr = Math.ceil(((g.righe - 1) * g.passo) / L) + 2;
     const k = new Uint32Array(n), da = this.da = new Uint32Array(this.nc * nr + 1); for (let i = 0; i < n; i++) { k[i] = (Math.floor(this.z(i) / L) - this.r0) * this.nc + Math.floor(this.x(i) / L) - this.c0; da[k[i]! + 1]!++; }
     for (let i = 1; i < da.length; i++) da[i]! += da[i - 1]!; const pos = da.slice(); this.ordine = new Uint32Array(n); for (let i = 0; i < n; i++) this.ordine[pos[k[i]!]!++] = i;
   }
   private x(i: number): number { return this.q.getUint16(i * 5, true) / 4 + this.g.x0; }
   private z(i: number): number { return -(this.q.getUint16(i * 5 + 2, true) / 4 + this.g.y0); }
-  /** Chiama f(x, z, altezza, specie) per ogni albero del settore (c, r). */
-  nel(c: number, r: number, f: (x: number, z: number, alto: number, specie: number) => void): void { const k = (r - this.r0) * this.nc + c - this.c0; if (c < this.c0 || c >= this.c0 + this.nc || k < 0 || k + 1 >= this.da.length) return; for (let j = this.da[k]!; j < this.da[k + 1]!; j++) { const i = this.ordine[j]!, t = this.q.getUint8(i * 5 + 4); f(this.x(i), this.z(i), t & 63, t >> 6); } }
+  /** Chiama f(x, z, altezza, chioma, specie) per ogni albero del settore (c, r): chioma 0 normale, 1 stretta, 2 cespuglio; specie = indice in CODICI (flora.ts). */
+  nel(c: number, r: number, f: (x: number, z: number, alto: number, chioma: number, specie: number) => void): void { const k = (r - this.r0) * this.nc + c - this.c0; if (c < this.c0 || c >= this.c0 + this.nc || k < 0 || k + 1 >= this.da.length) return; for (let j = this.da[k]!; j < this.da[k + 1]!; j++) { const i = this.ordine[j]!, t = this.q.getUint8(i * 5 + 4); f(this.x(i), this.z(i), t & 63, t >> 6, (this.sp[i >> 1]! >> ((i & 1) * 4)) & 15); } }
 }
 
 export interface Dati { dettagli: import('./dettagli').FileDettagli; /** aree pavimentate: lunghezze alternate vuoto/pieno sulle celle di UsoSuolo */ piazzali: Uint16Array; grafo: Grafo; alberi: Alberi; terreno: Terreno; territorio: Territorio; edifici: Edificio[]; tappe: import('./tappa').Tappa[] }
@@ -110,9 +110,9 @@ export type Lettore = (nome: string) => Promise<ArrayBuffer>;
 
 export async function caricaDati(leggi: Lettore): Promise<Dati> {
   const json = async <T>(n: string): Promise<T> => JSON.parse(new TextDecoder().decode(await leggi(n))) as T;
-  const [g, b, l, t, q, e, p, v, te, pi, dt, fa, sp] = await Promise.all([json<GrafoJson>('grafo.json'), leggi('grafo.bin'), leggi('larghezze.bin'), json<Territorio>('territorio.json'), leggi('terreno.bin'), json<Edificio[]>('edifici.json'), json<import('./tappa').Tappa[]>('prove.json'), leggi('alberi.bin'), leggi('tetti.bin'), leggi('piazzali.bin'), json<import('./dettagli').FileDettagli>('dettagli.json'), json<Riga[]>('facciate.json'), leggi('spiazzi.bin')]);
+  const [g, b, l, t, q, e, p, v, te, pi, dt, fa, sp, fl] = await Promise.all([json<GrafoJson>('grafo.json'), leggi('grafo.bin'), leggi('larghezze.bin'), json<Territorio>('territorio.json'), leggi('terreno.bin'), json<Edificio[]>('edifici.json'), json<import('./tappa').Tappa[]>('prove.json'), leggi('alberi.bin'), leggi('tetti.bin'), leggi('piazzali.bin'), json<import('./dettagli').FileDettagli>('dettagli.json'), json<Riga[]>('facciate.json'), leggi('spiazzi.bin'), leggi('specie.bin')]);
   const c = new Uint8Array(te); if (c.length !== e.length * 3) throw new Error('tetti.bin non corrisponde a edifici.json');
   e.forEach((x, i) => { const k = (c[i * 3]! << 16) | (c[i * 3 + 1]! << 8) | c[i * 3 + 2]!; if (k) TETTI.set(x, k); }); carica(fa, e);
   const terreno = new Terreno(t.terreno, new Uint16Array(q)); terreno.spiazzi = new Spiazzi(sp);
-  return { dettagli: dt, piazzali: new Uint16Array(pi), alberi: new Alberi(v, t.terreno, 96), grafo: new Grafo(g, new Int16Array(b), new Uint8Array(l)), terreno, territorio: t, edifici: e, tappe: p };
+  return { dettagli: dt, piazzali: new Uint16Array(pi), alberi: new Alberi(v, fl, t.terreno, 96), grafo: new Grafo(g, new Int16Array(b), new Uint8Array(l)), terreno, territorio: t, edifici: e, tappe: p };
 }

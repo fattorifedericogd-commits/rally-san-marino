@@ -11,7 +11,7 @@ import { nuovoPunto, type Punto, type Superficie } from './suolo';
 export const DT = 1 / 120;
 const G = 9.81, GIRI = 60 / (2 * Math.PI), INERZIA_RUOTA = 1;
 export interface Comandi { gas: number; freno: number; sterzo: number; mano: number; su?: boolean; giu?: boolean }
-export interface Superficiale { punto(x: number, z: number, out: Punto): Punto }
+export interface Superficiale { /** `y`: quota da cui si guarda, per distinguere ponti e gallerie */ punto(x: number, z: number, out: Punto, y?: number): Punto }
 type V = [number, number, number];
 export interface Ruota {
   omega: number; angolo: number; corsa: number; carico: number; aTerra: boolean; superficie: Superficie; sterzo: number;
@@ -48,12 +48,13 @@ export class Auto {
   attacco(i: number): V {
     const c = this.cfg; return [((i % 2 ? 1 : -1) * c.carreggiata) / 2, this.mozzo[i]!, i < 2 ? -c.passo * (1 - c.pesoAnt) : c.passo * c.pesoAnt];
   }
-  private normale(x: number, z: number): V {
-    const e = 0.35, s = this.suolo, t = this.t, a = s.punto(x - e, z, t).h, b = s.punto(x + e, z, t).h, c = s.punto(x, z - e, t).h, d = s.punto(x, z + e, t).h;
+  private normale(x: number, z: number, y: number): V {
+    const e = 0.35, s = this.suolo, t = this.t, a = s.punto(x - e, z, t, y).h, b = s.punto(x + e, z, t, y).h, c = s.punto(x, z - e, t, y).h, d = s.punto(x, z + e, t, y).h;
     return norma([(a - b) / (2 * e), 1, (c - d) / (2 * e)]);
   }
-  colloca(x: number, z: number, direzione: number): void {
-    const n = this.normale(x, z), h = this.suolo.punto(x, z, this.t).h, av: V = [-Math.sin(direzione), 0, -Math.cos(direzione)];
+  /** `quota`: del piano stradale, quando sotto o sopra ce n'è un altro. */
+  colloca(x: number, z: number, direzione: number, quota = Infinity): void {
+    const n = this.normale(x, z, quota + 0.8), h = this.suolo.punto(x, z, this.t, quota + 0.8).h, av: V = [-Math.sin(direzione), 0, -Math.cos(direzione)];
     const d = norma(vec(av, n)), f = vec(n, d); // d = destra, f = avanti sul piano del terreno
     this.daAssi(d, n, [-f[0], -f[1], -f[2]]);
     this.p = [x + n[0] * this.cfg.baricentro, h + n[1] * this.cfg.baricentro, z + n[2] * this.cfg.baricentro]; this.v = [0, 0, 0]; this.w = [0, 0, 0];
@@ -97,7 +98,7 @@ export class Auto {
     const at: V[] = [], contatti: { r: V; n: V; vp: V }[] = []; let aTerra = 0;
     for (let i = 0; i < 4; i++) {
       const l = this.attacco(i), r = this.mondo([l[0], l[1] - c.raggio, l[2]]), b: V = [this.p[0] + r[0], this.p[1] + r[1], this.p[2] + r[2]], ru = this.ruote[i]!;
-      this.suolo.punto(b[0], b[2], this.t); const h = this.t.h; ru.superficie = this.t.superficie; const n = h - b[1] > -0.6 ? this.normale(b[0], b[2]) : ([0, 1, 0] as V), nu = Math.max(dot(n, u), 0.2);
+      this.suolo.punto(b[0], b[2], this.t, b[1] + 0.3); const h = this.t.h; ru.superficie = this.t.superficie; const n = h - b[1] > -0.6 ? this.normale(b[0], b[2], b[1] + 0.3) : ([0, 1, 0] as V), nu = Math.max(dot(n, u), 0.2);
       const corsa = limita(((h - b[1]) * n[1]) / nu, 0, 0.6); ru.corsa = corsa; ru.aTerra = corsa > 0; at.push(r);
       const rc: V = [r[0] + u[0] * corsa, r[1] + u[1] * corsa, r[2] + u[2] * corsa], a = vec(this.w, rc);
       contatti.push({ r: rc, n, vp: [this.v[0] + a[0], this.v[1] + a[1], this.v[2] + a[2]] });
@@ -179,7 +180,7 @@ export class Auto {
     if (aTerra && vl > 4) { const m = -c.inerzia[1] * imb * AIUTI.stabilita * (0.5 + (cresce && troppa > 0 ? 9 * Math.min(1, troppa / 0.3) : 0)); T[0] += u[0] * m; T[1] += u[1] * m; T[2] += u[2] * m; }
     if (!aTerra) for (let i = 0; i < 3; i++) T[i]! -= this.w[i]! * c.inerzia[0] * 0.6;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [-0.2, 0.75]) {
-      const r = this.mondo([sx * this.semiLarg * (y > 0 ? 0.75 : 1), y, sz * this.semiLung * (y > 0 ? 0.45 : 1)]), x = this.p[0] + r[0], z = this.p[2] + r[2], pen = this.suolo.punto(x, z, this.t).h - this.p[1] - r[1]; if (pen <= 0) continue;
+      const r = this.mondo([sx * this.semiLarg * (y > 0 ? 0.75 : 1), y, sz * this.semiLung * (y > 0 ? 0.45 : 1)]), x = this.p[0] + r[0], z = this.p[2] + r[2], pen = this.suolo.punto(x, z, this.t, this.p[1]).h - this.p[1] - r[1]; if (pen <= 0) continue;
       const a = vec(this.w, r), vp: V = [this.v[0] + a[0], this.v[1] + a[1], this.v[2] + a[2]], N = Math.max(0, pen * 60000 - vp[1] * 4000), vo = Math.hypot(vp[0], vp[2]) || 1, at_ = Math.min((inErba ? 0.12 : 0.35) * N, vo * c.massa * 0.1 / DT);
       spingi([(-vp[0] / vo) * at_, N, (-vp[2] / vo) * at_], r);
     }

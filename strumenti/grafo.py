@@ -7,8 +7,9 @@ import collections, hashlib, json, math, re
 from pathlib import Path
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 from scipy.sparse.linalg import LinearOperator, cg, splu, spsolve
-from shapely import LineString, points, distance, line_locate_point, line_interpolate_point, get_x, get_y
+from shapely import LineString, STRtree, points, distance, line_locate_point, line_interpolate_point, get_x, get_y
 from comune import CFG, GREZZI, ORIGINE, USCITA, osm, proietta, quota, quota_glo30, progressiva
 from tracce import TRATTO, coppie
 
@@ -34,7 +35,7 @@ def attributi(t):
     n = lambda v: v not in (None, "no")
     return dict(classe=c, larghezza=w or k["larghezza"], larghezza_osm=w is not None, banchina=k["banchina"],
                 fondo=fondo or k["fondo"], fondo_osm=fondo is not None, senso=senso,
-                corsie=int(t["lanes"]) if t.get("lanes", "").isdigit() else 0,
+                anello=t.get("junction") in ("roundabout", "circular"), corsie=int(t["lanes"]) if t.get("lanes", "").isdigit() else 0,
                 ponte=n(t.get("bridge")), galleria=n(t.get("tunnel")),
                 livello=int(t["layer"]) if re.fullmatch(r"-?\d+", t.get("layer", "")) else 0)
 
@@ -169,6 +170,35 @@ def traverso(p, idx, dem):
     t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; n = np.stack([-t[:, 1], t[:, 0]], -1)
     return np.abs(dem(p + 10 * n) - dem(p - 10 * n)) / 20
 
+LUCE = 5.7    # metri tra i due piani stradali: 4,8 m di passaggio più l'impalcato (la segnaletica comincia sotto i 4,5 m)
+LUCE_BASSA = 4.0
+
+def livelli(archi, p, idx, z=None):
+    """Vincoli sui dislivelli: (campione alto, campione basso, dislivello, sigma).
+
+    - Dove due strade si scavalcano senza incontrarsi il dislivello è almeno quello che serve a passarci sotto: i modelli del terreno
+      non lo vedono (15-30 m di passo), e senza vincolo cavalcavia e sottopasso finiscono alla stessa quota.
+    - Le due carreggiate della superstrada, divise solo dalla barriera, e gli altri sensi unici affiancati stanno alla stessa quota (fotografie stradali, docs/dati.md).
+    """
+    L = [LineString(p[v]) for v in idx]; A = STRtree(L); o = []; alto = lambda a: a[3]["att"]["livello"] + a[3]["att"]["ponte"] - a[3]["att"]["galleria"]
+    for i, a in enumerate(archi):
+        for j in A.query(L[i], predicate="crosses"):
+            b = archi[j]; su, giu = i, int(j)
+            if j <= i or alto(a) == alto(b) or {a[0], a[1]} & {b[0], b[1]}: continue
+            if alto(a) < alto(b): su, giu = giu, su
+            if archi[giu][3]["att"]["classe"] == "pedestrian": continue    # passaggi a piedi sotto le mura: pochi metri, con scale che la rete non descrive
+            q = L[i].intersection(L[j]); q = getattr(q, "geoms", [q])[0].centroid; u, g = (idx[k][np.argmin(np.hypot(*(p[idx[k]] - [q.x, q.y]).T))] for k in (su, giu)); basso = archi[giu][3]["att"]["classe"] in ("track", "service")
+            luce = LUCE_BASSA if basso else LUCE
+            if z is None or z[u] - z[g] < luce: o.append((u, g, luce + .1, .1))
+    for classe in CFG["classi"]:    # sensi unici affiancati e opposti: è la stessa strada, divisa da una barriera o da una riga
+        su = [k for k, a in enumerate(archi) if a[3]["att"]["classe"] == classe and a[3]["att"]["senso"] and not a[3]["att"]["anello"]]; vicino = 13 if classe == "primary" else 8
+        if not su or classe in ("service", "track", "pedestrian"): continue
+        V = np.concatenate([idx[k] for k in su]); D = np.concatenate([np.gradient(p[idx[k]], axis=0) * archi[k][3]["att"]["senso"] for k in su]); D /= np.maximum(np.hypot(*D.T), 1e-9)[:, None]; K = cKDTree(p[V])
+        for n, v in enumerate(V):
+            m = [(np.hypot(*(p[V[j]] - p[v])), V[j]) for j in K.query_ball_point(p[v], vicino) if D[j] @ D[n] < -.9 and abs((p[V[j]] - p[v]) @ D[n]) < 1.6]
+            if m: o.append((v, min(m)[1], 0., .15))
+    return np.array(o, float).reshape(-1, 4)
+
 def altimetria(archi, p, idx, arco, T, misure=None):
     """Profilo più probabile su tutta la rete (stima a posteriori, un solo sistema lineare).
 
@@ -200,11 +230,21 @@ def altimetria(archi, p, idx, arco, T, misure=None):
         k = c[nome]; h = dem(p); ok = np.isfinite(h); tr = np.nan_to_num(traverso(p, idx, dem), nan=.3)
         sigma = np.hypot(k["sigma_m"], k["sigma_orizzontale_m"] * tr); w = ok * peso / (2 * k["correlazione_errore_m"] * sigma ** 2); w[rampa] *= .05; w[cieco] = 1e-9
         fonti.append((np.where(ok, h, 0), sigma, w))
-    huber = lambda e, sg: np.minimum(1, c["huber_sigma"] * sg / np.maximum(np.abs(e), 1e-9)); W = [w for _, _, w in fonti]
-    noto = lambda: sum(w * h for w, (h, _, _) in zip(W, fonti))
+    huber = lambda e, sg: np.minimum(1, c["huber_sigma"] * sg / np.maximum(np.abs(e), 1e-9)); m = coppie(p, idx) if misure is None else misure
+    vincoli = livelli(archi, p, idx); vincoli = vincoli[vincoli[:, 2] == 0]
+    for _ in range(4):                                   # gli scavalcamenti troppo bassi si scoprono dal profilo: si aggiungono finché non ce ne sono più
+        z, errori = _stima(m, fonti, R, vincoli, huber, c, n); nuovi = livelli(archi, p, idx, z); nuovi = nuovi[nuovi[:, 2] > 0]
+        if not len(nuovi): break
+        vincoli = np.vstack([vincoli, nuovi])
+    return z, fonti[0][0], cieco, errori
+
+def _stima(m, fonti, R, vincoli, huber, c, n):
+    """Soluzione del sistema: modelli del terreno, tracce, vincoli sui dislivelli (riga: alto, basso, metri, sigma)."""
+    W = [w for _, _, w in fonti]; noto = lambda: sum(w * h for w, (h, _, _) in zip(W, fonti)) + cost
+    k = np.arange(len(vincoli)); C = sp.csr_matrix((np.r_[np.ones(len(k)), -np.ones(len(k))], (np.tile(k, 2), vincoli[:, :2].T.ravel().astype(int))), (len(k), n)); g = 1 / vincoli[:, 3] ** 2; cost = C.T @ (g * vincoli[:, 2]); R = R + C.T @ sp.diags(g) @ C
     for _ in range(3):                               # Huber: i valori anomali oltre k sigma contano meno
         LU = splu((R + sp.diags(sum(W))).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0, options=dict(SymmetricMode=True)); z = LU.solve(noto()); W = [w * huber(z - h, sg) for h, sg, w in fonti]
-    m = coppie(p, idx) if misure is None else misure; errori = {}
+    errori = {}
     if len(m):
         k, i, j = m[:, 0].astype(int), m[:, 1].astype(int), m[:, 2].astype(int); d, dz = m[:, 3], m[:, 4]; t = c["tracce"]; e = np.abs((z[j] - z[i] - dz) / d * 100)
         errori = {x: 1.48 * float(np.median(e[k == x])) for x in np.unique(k)}; sg = np.array([errori[x] for x in k]); usa = (sg < t["errore_max_punti"]) & (e < t["scarto_max_punti"]) & (i != j)
@@ -213,7 +253,20 @@ def altimetria(archi, p, idx, arco, T, misure=None):
         for _ in range(3):
             K = (R + sp.diags(sum(W)) + M.T @ sp.diags(g) @ M).tocsr(); z, esito = cg(K, noto() + M.T @ (g * dz), x0=z, rtol=1e-8, maxiter=400, M=LinearOperator((n, n), LU.solve)); assert esito == 0, "altimetria non convergente"
             W = [w * huber(z - h, s_) for h, s_, w in fonti]; g = G * huber(M @ z - dz, sg)
-    return z, fonti[0][0], cieco, errori
+    return z, errori
+
+def senza_sovrapporsi(p, z, idx, ea, larg):
+    """Dove due strade affiancate a quote diverse si sovrappongono in pianta, la larghezza stimata è di troppo: si dividono lo spazio tra gli assi."""
+    q = np.concatenate([np.full(len(v), k) for k, v in enumerate(idx)]); V = np.concatenate(idx); P = p[V]; W = np.concatenate(larg) / 20.; B = np.array([ea[k]["banchina"] for k in q]); sopra = np.array([a["livello"] + a["ponte"] - a["galleria"] for a in ea])[q]
+    D = np.concatenate([np.gradient(p[v], axis=0) for v in idx]); D /= np.maximum(np.hypot(*D.T), 1e-9)[:, None]; N = W.copy(); toccati = set()
+    for i, j in cKDTree(P).query_pairs(11, output_type="ndarray"):
+        d = np.hypot(*(P[i] - P[j])); dz = abs(z[V[i]] - z[V[j]])
+        if q[i] == q[j] or dz < .6 or dz > 14 or dz / max(d, .5) < .3 or sopra[i] != sopra[j] or abs(D[i] @ D[j]) < .8 or d >= W[i] + W[j] + B[i] + B[j] + .4 or abs((P[j] - P[i]) @ D[i]) > 1.6: continue
+        s = max(d - B[i] - B[j] - .4, 2.4)
+        for k in (i, j): N[k] = min(N[k], max(1.2, s * W[k] / (W[i] + W[j]))); toccati.add(int(q[k]))
+    N = np.minimum(W, N); o = np.split(np.round(N * 20).astype(int), np.cumsum([len(v) for v in idx])[:-1])
+    for k in toccati: o[k] = np.minimum(o[k], np.round(np.convolve(np.pad(o[k], 3, "edge"), np.ones(7) / 7, "valid")).astype(int))
+    print(f"strade affiancate a quote diverse: {len(toccati)} tratti ristretti, {(N < W - .05).sum()} campioni"); return o
 
 def curvatura(p):
     a, b, c = p[:-2], p[1:-1], p[2:]
@@ -243,6 +296,7 @@ def main():
         ident = identificativo(w["id"], a, b); l, mis = carreggiata(ident, t, len(v)); larg.append(np.clip(l, 22, 160)); f = (MISURE["archi"][ident]["m"] if mis else [0, 0, 0])
         t = {**t, "larghezza": round(float(np.median(l)) / 10, 1), "misurata": mis, "mezzeria": int(f[0] > SEGNO) + int(f[0] > 20), "strisce": int(max(f[1:]) > 10 and min(f[1:]) > 1)}
         ea.append(dict(id=ident, da=nodi[a], a=nodi[b], n=len(v) - 1, way=w["id"], nome=i, **{k: (int(x) if isinstance(x, bool) else x) for k, x in t.items()}))
+    larg = senza_sovrapporsi(p, z, idx, ea, [np.clip(l, 22, 160) for l in larg])
     assert len({a['id'] for a in ea}) == len(ea), 'id dei tratti non univoci'
     B = np.vstack(bin_); assert np.abs(B).max() < 32768
     USCITA.mkdir(parents=True, exist_ok=True); B.astype("<i2").tofile(USCITA / "grafo.bin"); np.concatenate(larg).astype("u1").tofile(USCITA / "larghezze.bin")

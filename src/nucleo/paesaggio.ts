@@ -1,6 +1,7 @@
 /** Uso del suolo, vegetazione, muri ed edifici: dati per grafica e collisioni, generati in modo ripetibile. */
 import { Campi, type Campo } from './campi';
 import { TETTI, type Dati, type Edificio } from './dati';
+import { CODICI, raggioTronco, specieA, type Nome } from './flora';
 import { casuale } from './mate';
 import { facciata, PIANO, type Facciata } from './facciate';
 import type { Ostacoli } from './ostacoli';
@@ -41,7 +42,7 @@ export class UsoSuolo {
   angolo(x: number, z: number): number { const o = this.cella(x, z); return o < 0 ? 0 : (this.mappa[o + 1]! / 255) * Math.PI; }
 }
 
-export interface Albero { x: number; y: number; z: number; alto: number; specie: 'latifoglia' | 'cipresso' | 'cespuglio' | 'vite' | 'ulivo' | 'conifera'; tinta: number; giro: number }
+export interface Albero { x: number; y: number; z: number; alto: number; specie: Nome; /** chioma stretta nella mappa delle altezze */ stretta?: boolean; tinta: number; giro: number }
 export interface Muro { tipo: 'muro' | 'guardrail' | 'recinto'; alto: number; /** x, y, z alternati */ punti: number[] }
 export interface Casa { base: number; alto: number; tipo: string; stimata: boolean; /** colore misurato, 0xrrggbb */ tetto: number | undefined; /** x, z alternati, senza ripetere il primo */ pianta: number[]; /** centro storico: muri in conci di arenaria */ pietra?: boolean; /** quota del piano terra sul fronte strada, sopra `base` */ terra?: number; /** per ogni muro: guarda la strada */ fronte?: boolean[]; facciata?: Facciata; /** tribuna: il campo su cui affaccia */ campo?: Campo; /** porzioni di muro coperte da un'insegna: indice del muro, inizio e fine lungo il muro, altezze sopra il piano terra */ scritte?: { muro: number; da: number; a: number; giu: number; su: number }[]; /** ha un modello proprio al posto di quello generato */ modello?: 'porta' | 'palazzo' | 'basilica' }
 export interface Contenuto { alberi: Albero[]; case: Casa[]; muri: Muro[] }
@@ -87,11 +88,11 @@ export class Paesaggio {
     this.mura = involucro(dati.territorio.linee); this.insegne = dati.dettagli.insegne.filter((i) => i[7]).map((i) => { const [x, z] = suolo.fuori(i[0] / 10, -i[1] / 10, 0.4), g = (i[2] * Math.PI) / 180, giu = Math.max(2.3, i[7]! / 10 - i[8]! / 20); return { x, z, ax: Math.cos(g), az: -Math.sin(g), giu, su: giu + i[8]! / 10, semi: i[3] / 20, negozio: i[5] !== 'grande' }; });
     this.campi = new Campi(dati.dettagli.campi ?? []); const via = new Set((dati.dettagli.distributori ?? []).map((d) => String(d.via))); // le pensiline dei distributori hanno un modello proprio
     for (const e of dati.edifici) { const a = e[2] as number[]; if (!via.has(`${a[0]},${a[1]}`)) this.lista(this.case, a[0]! / 10, -a[1]! / 10).push(e); }
-    for (const [t, , x, y] of dati.territorio.punti) if (t === 'natural=tree' || t === 'natural=shrub') this.lista(this.punti, x / 10, -y / 10).push([x / 10, -y / 10, t === 'natural=tree' ? 'latifoglia' : 'cespuglio']);
+    for (const [t, , x, y] of dati.territorio.punti) if (t === 'natural=tree' || t === 'natural=shrub') this.lista(this.punti, x / 10, -y / 10).push([x / 10, -y / 10, t === 'natural=tree' ? specieA(x, y, uso.in(x / 10, -y / 10) === USO.abitato) : 'cespuglio']);
     for (const [t, , p] of dati.territorio.linee) {
       const passo = t === 'natural=tree_row' ? 7 : t === 'barrier=hedge' ? 1.3 : 4, tipo = ALTEZZE[t]; if (!tipo && passo === 4) continue; let resto = 0, prima: [number, number] | null = null;
       for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i]! / 10, az = -p[i + 1]! / 10, dx = p[i + 2]! / 10 - ax, dz = -p[i + 3]! / 10 - az, l = Math.hypot(dx, dz); let s = resto;
-        for (; s <= l; s += passo) { const x = ax + (dx * s) / (l || 1), z = az + (dz * s) / (l || 1); if (!tipo) this.lista(this.punti, x, z).push([x, z, t === 'natural=tree_row' ? 'latifoglia' : 'cespuglio']); else { if (prima) this.lista(this.linee, x, z).push([tipo[0], tipo[1], [...prima, x, z]]); prima = [x, z]; } }
+        for (; s <= l; s += passo) { const x = ax + (dx * s) / (l || 1), z = az + (dz * s) / (l || 1); if (!tipo) this.lista(this.punti, x, z).push([x, z, t === 'natural=tree_row' ? specieA(i, p[0]!, uso.in(x, z) === USO.abitato) : 'cespuglio']); else { if (prima) this.lista(this.linee, x, z).push([tipo[0], tipo[1], [...prima, x, z]]); prima = [x, z]; } }
         resto = s - l; }
     }
   }
@@ -99,19 +100,19 @@ export class Paesaggio {
   private lista<T>(m: Map<string, T[]>, x: number, z: number): T[] { const k = this.chiave(x, z); let l = m.get(k); if (!l) m.set(k, (l = [])); return l; }
   alberi(c: number, r: number): Albero[] {
     const { suolo, uso, lato } = this, x0 = c * lato, z0 = r * lato, rnd = casuale(Math.imul(c * 96, 73856093) ^ Math.imul(r * 96, 19349663)), o: Albero[] = [], p = nuovoPunto(), passo = 8;
-    const metti = (x: number, z: number, specie: Albero['specie'], alto: number, spazio: number): void => { if (x < x0 || z < z0 || x >= x0 + lato || z >= z0 + lato || this.campi.nel(x, z, 1.2)) return; suolo.punto(x, z, p); if (p.bordo > spazio) o.push({ x, y: p.h, z, alto, specie, tinta: rnd(), giro: rnd() * 6.28 }); };
+    const metti = (x: number, z: number, specie: Albero['specie'], alto: number, spazio: number, stretta = false): void => { if (x < x0 || z < z0 || x >= x0 + lato || z >= z0 + lato || this.campi.nel(x, z, 1.2)) return; suolo.punto(x, z, p); if (p.bordo > spazio) o.push({ x, y: p.h, z, alto, specie, tinta: rnd(), giro: rnd() * 6.28, stretta }); };
     // dove arriva la mappa delle chiome gli alberi sono quelli rilevati; un tronco che cadrebbe sulla strada si sposta sul ciglio
     let rilevati = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.dati.alberi.nel(c + i, r + j, () => rilevati++);
-    if (rilevati) this.dati.alberi.nel(c, r, (x, z, alto, s) => { const cesp = s === 2, d = cesp ? 0.9 : 1.6, v = rnd(); const b = suolo.punto(x, z, p).bordo; if (b < d) { if (b < -2.5) return; [x, z] = suolo.fuori(x, z, d + 0.1); } metti(x, z, cesp ? 'cespuglio' : s === 1 ? (alto > 6 && Math.abs(Math.sin(x * 7.31 + z * 3.17) * 437.5) % 1 < 0.55 ? 'conifera' : 'cipresso') : 'latifoglia', cesp ? 1.1 + v * 0.9 : Math.max(3.2, alto + v - 0.5), d - 0.2); });
+    if (rilevati) this.dati.alberi.nel(c, r, (x, z, alto, s, quale) => { const cesp = s === 2, d = cesp ? 0.9 : 1.6, v = rnd(); const b = suolo.punto(x, z, p).bordo; if (b < d) { if (b < -2.5) return; [x, z] = suolo.fuori(x, z, d + 0.1); } metti(x, z, cesp ? 'cespuglio' : CODICI[quale]!, cesp ? 1.1 + v * 0.9 : Math.max(3.2, alto + v - 0.5), d - 0.2, s === 1); });
     for (const [x, z, s] of this.punti.get(`${c},${r}`) ?? []) { const h = rnd(); if (s === 'cespuglio') metti(x, z, s, 1.1 + h * 0.3, 0.5); else metti(x, z, s, 6 + h * 3, 1.4); }
     for (let x = x0; x < x0 + lato; x += passo) for (let z = z0; z < z0 + lato; z += passo) {
       const u = uso.in(x + 4, z + 4), a = rilevati && uso.in(x + 4, z + 4) !== USO.uliveto ? 1 : rnd(), jx = x + rnd() * passo, jz = z + rnd() * passo, h = rnd();
-      if (u === USO.bosco) { if (a < 0.72) metti(jx, jz, 'latifoglia', 6 + h * 5, 2.8); else if (a < 0.9) metti(jx, jz, 'cespuglio', 1.1 + h, 1); }
-      else if (u === USO.arbusti) { if (a < 0.45) metti(jx, jz, 'cespuglio', 1.2 + h * 1.4, 1); else if (a < 0.55) metti(jx, jz, 'latifoglia', 4 + h * 3, 2.4); }
+      if (u === USO.bosco) { if (a < 0.72) metti(jx, jz, specieA(jx, jz, false), 6 + h * 5, 2.8); else if (a < 0.9) metti(jx, jz, 'cespuglio', 1.1 + h, 1); }
+      else if (u === USO.arbusti) { if (a < 0.45) metti(jx, jz, 'cespuglio', 1.2 + h * 1.4, 1); else if (a < 0.55) metti(jx, jz, specieA(jx, jz, false), 4 + h * 3, 2.4); }
       else if (u === USO.uliveto) metti(x + 4, z + 4, 'ulivo', 3 + h * 1.2, 2);
-      else if (u === USO.abitato) { if (a < 0.05) metti(jx, jz, 'cipresso', 7 + h * 5, 1.6); else if (a < 0.1) metti(jx, jz, 'latifoglia', 4.5 + h * 3.5, 2.4); else if (a < 0.16) metti(jx, jz, 'cespuglio', 0.9 + h * 0.5, 0.8); }
-      else if (u === USO.prato) { if (a < 0.03) metti(jx, jz, 'latifoglia', 5.5 + h * 4, 2.6); else if (a < 0.08) metti(jx, jz, 'cespuglio', 0.9 + h, 1); }
-      else if (u === USO.coltivo && a < 0.004) metti(jx, jz, 'latifoglia', 7 + h * 3, 4);
+      else if (u === USO.abitato) { if (a < 0.05) metti(jx, jz, 'cipresso', 7 + h * 5, 1.6); else if (a < 0.1) metti(jx, jz, specieA(jx, jz, true), 4.5 + h * 3.5, 2.4); else if (a < 0.16) metti(jx, jz, 'cespuglio', 0.9 + h * 0.5, 0.8); }
+      else if (u === USO.prato) { if (a < 0.03) metti(jx, jz, specieA(jx, jz, false), 5.5 + h * 4, 2.6); else if (a < 0.08) metti(jx, jz, 'cespuglio', 0.9 + h, 1); }
+      else if (u === USO.coltivo && a < 0.004) metti(jx, jz, specieA(jx, jz, false), 7 + h * 3, 4);
     }
     // filari paralleli al lato più lungo della vigna
     const R = lato * 0.71, cx = x0 + lato / 2, cz = z0 + lato / 2, visti = new Set<number>();
@@ -127,7 +128,7 @@ export class Paesaggio {
     return { alberi, case: case_, muri };
   }
   static ostacoli(k: Contenuto, o: Ostacoli): void { // cespugli, viti e recinti cedono
-    for (const t of k.alberi) if (t.specie !== 'cespuglio' && t.specie !== 'vite') o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: t.specie === 'cipresso' || t.specie === 'conifera' ? 0.3 : 0.12 + t.alto * 0.02, y0: t.y, y1: t.y + t.alto });
+    for (const t of k.alberi) if (t.specie !== 'cespuglio' && t.specie !== 'vite') o.aggiungi({ tipo: 'tronco', x: t.x, z: t.z, r: raggioTronco(t.specie, t.alto), y0: t.y, y1: t.y + t.alto });
     for (const c of k.case) if (c.modello === 'porta') for (const v of [-1, 1]) { const { x, z, ax, az, semi: S, arco: w } = PORTA, q = (u: number, t: number): [number, number] => [x + ax * u - az * t * v, z + az * u + ax * t * v], P = [q(-S, w), q(S, w), q(S, S), q(-S, S)]; for (let i = 0; i < 4; i++) { const a = P[i]!, b = P[(i + 1) % 4]!; o.aggiungi({ tipo: 'parete', ax: a[0], az: a[1], bx: b[0], bz: b[1], y0: c.base, y1: c.base + c.alto }); } } else if (c.tipo === 'roof') for (const [x, z] of pilastri(c.pianta)) o.aggiungi({ tipo: 'tronco', x, z, r: 0.2, y0: c.base, y1: c.base + 3.2 }); else for (let p = c.pianta, i = 0, j = p.length - 2; i < p.length; j = i, i += 2) o.aggiungi({ tipo: 'parete', ax: p[j]!, az: p[j + 1]!, bx: p[i]!, bz: p[i + 1]!, y0: c.base, y1: c.base + c.alto });
     for (const { tipo, alto, punti: q } of k.muri) if (tipo !== 'recinto') o.aggiungi({ tipo: 'parete', ax: q[0]!, az: q[2]!, bx: q[3]!, bz: q[5]!, y0: Math.min(q[1]!, q[4]!) - 0.5, y1: Math.max(q[1]!, q[4]!) + alto });
   }
