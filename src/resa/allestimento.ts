@@ -52,6 +52,8 @@ export class ResaAllestimento {
     }
     this.radice.updateMatrixWorld(true); this.radice.traverse((o) => { o.matrixAutoUpdate = false; });
   }
+  /** Cambia a ogni movimento delle balle: le loro ombre vanno ridisegnate. */
+  versione = 0;
   aggiorna(s: number, dt = 0): void {
     for (const b of this.blocchi) b.g.visible = Math.abs(b.s - s) < 820;
     this.paglia.forEach((q, i) => { // balle colpite: volano, rimbalzano e si fermano
@@ -60,5 +62,5 @@ export class ResaAllestimento {
       v.vy -= 9.81 * dt; v.x += v.vx * dt; v.y += v.vy * dt; v.z += v.vz * dt; const h = this.suolo.quota(v.x, v.z); if (v.y < h) { v.y = h; v.vy = v.vy < -1.5 ? -v.vy * 0.35 : 0; const f = Math.exp(-3.2 * dt); v.vx *= f; v.vz *= f; } const k = Math.hypot(v.vx, v.vz); v.giro += k * dt * 1.9; this.posa(i, v.x, v.y, v.z, v.giro, v.vz / (k || 1), -v.vx / (k || 1));
     });
   }
-  private posa(i: number, x: number, y: number, z: number, giro: number, ax: number, az: number): void { const m = new THREE.Matrix4().makeTranslation(x, y + 0.42, z).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(ax, 0, az), giro)).multiply(new THREE.Matrix4().makeTranslation(0, -0.42, 0)); for (const [w, k] of this.posti.get(this.a.balle[i]!) ?? []) { w.setMatrixAt(k, m); w.instanceMatrix.needsUpdate = true; } }
+  private posa(i: number, x: number, y: number, z: number, giro: number, ax: number, az: number): void { const m = new THREE.Matrix4().makeTranslation(x, y + 0.42, z).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(ax, 0, az), giro)).multiply(new THREE.Matrix4().makeTranslation(0, -0.42, 0)); for (const [w, k] of this.posti.get(this.a.balle[i]!) ?? []) { w.setMatrixAt(k, m); w.instanceMatrix.needsUpdate = true; } this.versione++; }
 }

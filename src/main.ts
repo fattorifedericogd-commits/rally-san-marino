@@ -21,18 +21,19 @@ import { comuni } from './resa/materiali';
 import { Mondo, type Qualita } from './resa/mondo';
 import { PALETTE } from './resa/palette';
 import { aggiorna, VERSIONE } from './versione';
+import { Ombre } from './resa/ombre';
 import { Interfaccia, tempo, type Prova, type Scelta } from './ui/interfaccia';
 
 const radice = document.getElementById('gioco')!, ui = new Interfaccia(radice), parametri = new URLSearchParams(location.search), sviluppo = import.meta.env.DEV || parametri.has('sviluppo');
 const GRAFICA: Record<Livello, Qualita & { pixel: number; ombra: number }> = {
-  basso: { raggio: 3, erba: 0, fogliame: -1, pixel: 1, ombra: 1024 }, medio: { raggio: 4, erba: 0.36, fogliame: 0, pixel: 1.25, ombra: 2048 }, alto: { raggio: 5, erba: 0.8, fogliame: 1, pixel: 2, ombra: 4096 },
+  basso: { raggio: 3, erba: 0, fogliame: -1, pixel: 1, ombra: 1024 }, medio: { raggio: 4, erba: 0.36, fogliame: 0, pixel: 1.25, ombra: 2048 }, alto: { raggio: 5, erba: 0.8, fogliame: 1, pixel: 2, ombra: 3072 },
 };
 
 const LIBERO = 'giro-libero', VUOTO = (): Allestimento => ({ portali: [], balle: [], frecce: [], bandiere: [], paletti: [], pubblico: [], fettucce: [], curve: [] });
 function scena(): { r: THREE.WebGLRenderer; s: THREE.Scene; sole: THREE.DirectionalLight; cielo: THREE.Mesh } {
   const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.info.autoReset = false; radice.prepend(r.domElement);
   const s = new THREE.Scene(); s.fog = new THREE.Fog(PALETTE.nebbia, PALETTE.nebbiaDa, PALETTE.nebbiaA); s.background = new THREE.Color(PALETTE.nebbia);
-  const sole = new THREE.DirectionalLight(PALETTE.sole, PALETTE.forzaSole); sole.castShadow = true; const c = sole.shadow.camera; c.left = c.bottom = -65; c.right = c.top = 65; c.near = 1; c.far = 420; sole.shadow.normalBias = 0.12; sole.shadow.bias = -0.0004; s.add(sole, sole.target, new THREE.HemisphereLight(PALETTE.cieloAmb, PALETTE.terraAmb, PALETTE.forzaAmb));
+  const sole = new THREE.DirectionalLight(PALETTE.sole, PALETTE.forzaSole); sole.castShadow = true; sole.shadow.normalBias = 0.12; sole.shadow.bias = -0.0004; s.add(sole, sole.target, new THREE.HemisphereLight(PALETTE.cieloAmb, PALETTE.terraAmb, PALETTE.forzaAmb));
   const cielo = new THREE.Mesh(new THREE.SphereGeometry(12000, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new THREE.Color(PALETTE.nebbia) }, b: { value: new THREE.Color(PALETTE.zenit) }, c: { value: new THREE.Color(PALETTE.cielo) } }, vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 a,b,c; varying vec3 d; void main(){ float h=clamp(d.y,0.,1.); vec3 k=mix(a,c,smoothstep(0.,.1,h)); gl_FragColor=vec4(mix(k,b,smoothstep(.04,.5,h)),1.); \n#include <colorspace_fragment>\n }' })); cielo.renderOrder = -1; cielo.frustumCulled = false; s.add(cielo);
   return { r, s, sole, cielo };
 }
@@ -46,21 +47,27 @@ async function avvia(): Promise<void> {
   const disposto = aperto ? VUOTO() : allestisci(percorso, suolo, dati.grafo), paglia = ostacoliAllestimento(disposto, percorso, ostacoli), allestimento = new ResaAllestimento(disposto, percorso, suolo, tappa.nome, paglia); s.add(mondo.radice, effetti.radice, allestimento.radice, sfondo(dati, percorso, mondo.foro, mondo.uso));
   let mesh = new AutoMesh(auto), stato: 'menu' | 'gara' | 'pausa' | 'fine' = 'menu', scelta = 3, mostra = false, pilota: Pilota | null = null, guida: Comandi = { gas: 0, freno: 0, sterzo: 0, mano: 0 }; s.add(mesh.radice);
 
+  const dirSole = new THREE.Vector3(-0.72, 0.42, 0.52).normalize(), ombre = new Ombre(r, sole, dirSole, [mondo.radice, allestimento.radice]);
+
   /*
-   * Fluidità. In gara cambia solo la risoluzione, a piccoli passi: non si vedono salti. Il livello, che ricostruisce il paesaggio,
-   * si sceglie da solo solo in modalità automatica e solo fuori gara: nel menu, misurando il computer, o alla partenza successiva.
+   * Fluidità. Ogni cambio di risoluzione ricrea le memorie della scheda grafica e si sente come uno scatto: in gara si scende soltanto,
+   * in un colpo solo e di rado, e la misura trovata vale anche per la volta dopo. Si risale solo nel menu, e mai sopra ciò che in gara non ha retto.
+   * Il livello, che ricostruisce il paesaggio, cambia da solo solo in modalità automatica e solo fuori gara.
    */
-  let livello: Livello = opzioni.dettaglio === 'automatico' ? 'medio' : opzioni.dettaglio, scala = 1, lento = 0, veloce = 0, alLimite = 0, fluido = 0, daAbbassare = false, provato = false;
+  const SCALA = 'titano:fluidita', noto = ((): { livello?: Livello; scala?: number } => { try { const q = JSON.parse(localStorage.getItem(SCALA) ?? '{}'); return q.versione === VERSIONE ? q : {}; } catch { return {}; } })();
+  let livello: Livello = opzioni.dettaglio === 'automatico' ? (noto.livello ?? 'medio') : opzioni.dettaglio, scala = noto.livello === livello ? (noto.scala ?? 1) : 1, tetto = scala, lento = 0, veloce = 0, alLimite = 0, fluido = 0, attesa = 0, daAbbassare = false, provato = noto.livello !== undefined;
+  const ricorda = (): void => { try { localStorage.setItem(SCALA, JSON.stringify({ versione: VERSIONE, livello, scala: tetto })); } catch { /* memoria non disponibile */ } };
   const ridimensiona = (): void => { r.setPixelRatio(Math.min(devicePixelRatio, GRAFICA[livello].pixel) * scala); r.setSize(innerWidth, innerHeight, false); ripresa.camera.aspect = innerWidth / innerHeight; };
-  const grafica = (l: Livello): void => { livello = l; const g = GRAFICA[l]; mondo.cambiaQualita(g); if (sole.shadow.mapSize.x !== g.ombra) { sole.shadow.mapSize.set(g.ombra, g.ombra); sole.shadow.map?.dispose(); sole.shadow.map = null; } scala = 1; lento = veloce = alLimite = fluido = 0; daAbbassare = false; ridimensiona(); };
-  const abbassa = (): void => { if (daAbbassare && livello !== 'basso') { provato = true; grafica(livello === 'alto' ? 'medio' : 'basso'); } daAbbassare = false; };
+  const grafica = (l: Livello, s0 = 1): void => { livello = l; const g = GRAFICA[l]; mondo.cambiaQualita(g); ombre.risoluzione(g.ombra); scala = tetto = s0; lento = veloce = alLimite = fluido = 0; daAbbassare = false; ridimensiona(); };
+  const abbassa = (): void => { if (daAbbassare && livello !== 'basso') { provato = true; grafica(livello === 'alto' ? 'medio' : 'basso'); ricorda(); } daAbbassare = false; };
   const adatta = (dt: number, inGara: boolean): void => {
-    if (dt > 0.25 || document.hidden) return; const ms = msFoto, minimo = inGara ? 0.55 : 0.8; if (ms > 20.5) { lento += dt; veloce = 0; } else if (ms < 17.6) { veloce += dt; lento = 0; } else lento = veloce = 0;
-    if (lento > 0.8 && scala > minimo + 0.01) { scala = Math.max(minimo, scala * (ms > 30 ? 0.88 : 0.94)); lento = 0; fluido = 0; ridimensiona(); } else if (veloce > 10 && scala < 1) { scala = Math.min(1, scala + 0.05); veloce = 0; ridimensiona(); }
+    if (dt > 0.25 || document.hidden) return; const ms = msFoto, minimo = inGara ? 0.55 : 0.8; attesa -= dt; if (ms > 20.5) { lento += dt; veloce = 0; } else if (ms < 17.6) { veloce += dt; lento = 0; } else lento = veloce = 0;
+    if (lento > 1.5 && attesa <= 0 && scala > minimo + 0.01) { scala = Math.max(minimo, scala * Math.min(0.9, Math.max(0.65, Math.sqrt(16 / ms)))); lento = 0; fluido = 0; attesa = 4; if (inGara) { tetto = scala; ricorda(); } ridimensiona(); }
+    else if (!inGara && veloce > 6 && scala < tetto) { scala = Math.min(tetto, scala + 0.1); veloce = 0; ridimensiona(); }
     alLimite = scala < minimo + 0.02 && ms > 22 ? alLimite + dt : 0; if (alLimite > 2 && opzioni.dettaglio === 'automatico') { daAbbassare = true; if (!inGara) abbassa(); }
-    fluido = !inGara && scala === 1 && ms < 12 ? fluido + dt : 0; if (fluido > 4 && !provato && opzioni.dettaglio === 'automatico' && livello === 'medio') { provato = true; grafica('alto'); } // solo con schermi oltre 60 Hz si vede che avanza potenza
+    fluido = !inGara && scala === 1 && ms < 10 ? fluido + dt : 0; if (fluido > 4 && !provato && opzioni.dettaglio === 'automatico' && livello === 'medio') { provato = true; grafica('alto'); } // solo con schermi oltre 60 Hz si vede che avanza potenza
   };
-  addEventListener('resize', ridimensiona); grafica(livello);
+  addEventListener('resize', ridimensiona); grafica(livello, scala);
 
   const chiave = (i: number): string => `titano:${impronta(tappa)}:${AUTO[i]!.id}`, record = (i: number): number | null => { try { const v = localStorage.getItem(chiave(i)); return v ? Number(v) : null; } catch { return null; } };
   const sensibilita = (): void => { auto.ampiezza = SENSIBILITA[opzioni.guida].ampiezza; };
@@ -88,16 +95,15 @@ async function avvia(): Promise<void> {
     } else if (a === 'pausa' && stato === 'pausa') riprendi();
   });
   const q0 = libero ? { x: auto.p[0], z: auto.p[2] } : percorso.punto(PARTENZA); while (mondo.aggiorna(q0.x, q0.z, 60)) await new Promise((f) => setTimeout(f));
-  const pos = new THREE.Vector3(), dirSole = new THREE.Vector3(-0.72, 0.42, 0.52).normalize(); let accumulo = 0, prima = performance.now(), msFisica = 0, msFoto = 16, finito = false, conta = 0, fermo = 0, bloccata = 0;
+  const pos = new THREE.Vector3(), davanti = new THREE.Vector3(); let accumulo = 0, prima = performance.now(), msFisica = 0, msFoto = 16, finito = false, conta = 0, fermo = 0, bloccata = 0;
   const hud = (): void => { if (libero) ui.strada(libero.strada); ui.aggiorna(gara.totale, auto.vAvanti * 3.6, auto.marcia, gara.avanzamento); ui.curva(!libero && opzioni.curve === 'sì' && gara.stato !== 'arrivo' && Math.abs(gara.lato) < 25 ? annuncio(disposto.curve, gara.s, auto.velocita) : null); };
   const fotogramma = (dt: number, t: number, disegna = true): void => {
     mesh.aggiorna(t, guida.freno > 0.1 && auto.marcia > 0); pos.copy(mesh.radice.position); comuni.uAuto.value.copy(pos); if (stato !== 'pausa') comuni.uTempo.value = (comuni.uTempo.value + dt) % 3600;
     const q = gara.s + 9 + Math.max(auto.vAvanti, 0) * 0.75, av = !libero && q < percorso.lunghezza ? percorso.punto(q) : null; if (stato === 'menu') ripresa.presenta(pos, auto.direzione, comuni.uTempo.value); else ripresa.aggiorna(dt, pos, auto.direzione, auto.velocita, Math.abs(gara.lato) < 25 ? av : null);
     effetti.aggiorna(auto, stato === 'gara' ? dt : 0, r.domElement.height, ripresa.camera.fov); ripresa.aggiornaVelo(pos, r.domElement.width, r.domElement.height); cielo.position.copy(ripresa.camera.position); allestimento.aggiorna(gara.s, stato === 'pausa' ? 0 : dt);
-    const e = 130 / sole.shadow.mapSize.x, bx = Math.round(pos.x / e) * e, bz = Math.round(pos.z / e) * e; sole.target.position.set(bx, pos.y, bz); sole.position.copy(sole.target.position).addScaledVector(dirSole, 200);
-    if (disegna) { r.info.reset(); r.render(s, ripresa.camera); }
+    if (disegna) { r.info.reset(); ombre.aggiorna(davanti.set(pos.x - Math.sin(auto.direzione) * 10, pos.y, pos.z - Math.cos(auto.direzione) * 10), mesh.radice, mondo.versione + allestimento.versione); r.render(s, ripresa.camera); }
   };
-  if (sviluppo) { const { pannello } = await import('./ui/pannello'); pannello({ AUTO, FONDI, AIUTI, COMANDI, VISTE, scelta: () => scelta }); Object.assign(window, { titano: { gara, auto, percorso, suolo, ripresa, mondo, scena: s, disposto, renderer: r, pilota: (si: boolean, foga?: number) => { pilota = si ? new Pilota(percorso, auto, foga) : null; }, monta, parti, grafica: (l: Livello) => { opzioni.dettaglio = l; grafica(l); }, disegna: () => { fermo = 2; }, salta: (m: number) => { const p = percorso.punto(m); if (gara instanceof Gara) gara.stato = 'corsa'; (gara as Gara).s = m; if (pilota) pilota.s = m; auto.colloca(p.x, p.z, percorso.direzione(m)); while (mondo.aggiorna(p.x, p.z, 1000)); ripresa.azzera(); }, avanza: (sec: number) => { for (let i = 0; i < sec * 120; i++) { guida = pilota ? pilota.guida(auto) : guida; gara.passo(guida); if (i % 2) fotogramma(DT * 2, 1, false); if (i % 60 === 59) mondo.aggiorna(auto.p[0], auto.p[2], 1000); } while (mondo.aggiorna(auto.p[0], auto.p[2], 1000)); hud(); ui.centro(''); fermo = 2; } } }); }
+  if (sviluppo) { const { pannello } = await import('./ui/pannello'); pannello({ AUTO, FONDI, AIUTI, COMANDI, VISTE, scelta: () => scelta }); Object.assign(window, { titano: { gara, auto, percorso, suolo, ripresa, mondo, scena: s, disposto, ombre, renderer: r, pilota: (si: boolean, foga?: number) => { pilota = si ? new Pilota(percorso, auto, foga) : null; }, monta, parti, grafica: (l: Livello) => { opzioni.dettaglio = l; grafica(l); }, disegna: () => { fermo = 2; }, salta: (m: number) => { const p = percorso.punto(m); if (gara instanceof Gara) gara.stato = 'corsa'; (gara as Gara).s = m; if (pilota) pilota.s = m; auto.colloca(p.x, p.z, percorso.direzione(m)); while (mondo.aggiorna(p.x, p.z, 1000)); ripresa.azzera(); }, avanza: (sec: number) => { for (let i = 0; i < sec * 120; i++) { guida = pilota ? pilota.guida(auto) : guida; gara.passo(guida); if (i % 2) fotogramma(DT * 2, 1, false); if (i % 60 === 59) mondo.aggiorna(auto.p[0], auto.p[2], 1000); } while (mondo.aggiorna(auto.p[0], auto.p[2], 1000)); hud(); ui.centro(''); fermo = 2; } } }); }
   const ciclo = (ora: number): void => {
     requestAnimationFrame(ciclo); const reale = (ora - prima) / 1000, dt = Math.min(reale, 0.1); prima = ora; msFoto += (Math.min(reale, 0.25) * 1000 - msFoto) * 0.05;
     if (fermo) { if (fermo-- === 2) fotogramma(0, 1); else fermo = 1; return; } // cattura: un solo disegno, poi immagine ferma
