@@ -9,6 +9,7 @@ from collections import Counter
 from shapely import LineString, MultiPolygon, Point, Polygon, STRtree, prepare, unary_union
 from comune import GREZZI, RADICE, USCITA, Grafo, proietta
 from ortofoto import colore
+import cartelli
 
 g = Grafo(); W = np.fromfile(USCITA / "larghezze.bin", "u1") / 10; K = np.r_[0, np.cumsum([a["n"] + 1 for a in g.archi])]
 V = np.vstack([p[:, :2] for p in g.punti]); AV = np.concatenate([np.full(len(p), i) for i, p in enumerate(g.punti)]); DV = np.vstack([np.gradient(p[:, :2], axis=0) for p in g.punti])
@@ -104,7 +105,7 @@ def main():
             elif mm in ("mast", "tower", "communications_tower"): metti("antenna")
             elif am in ("bench", "waste_basket", "fountain", "drinking_water", "post_box", "telephone"): metti({"bench": "panchina", "waste_basket": "cestino", "fountain": "fontana", "drinking_water": "fontanella", "post_box": "posta", "telephone": "posta"}[am])
             elif am == "fuel" and (k := DISTR.get(str(o.id))):
-                pianta = via = None; nome = t.get("name") or t.get("brand") or ""
+                pianta = via = None; nome = k.get("nome") or t.get("name") or t.get("brand") or ""
                 if "pianta" in k: dx, dy, l, m, r = k["pianta"]; r = math.radians(r); pianta = [(x + dx + u * l / 2 * math.cos(r) - z * m / 2 * math.sin(r), y + dy + u * l / 2 * math.sin(r) + z * m / 2 * math.cos(r)) for u, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 elif not k.get("senza"):   # la pensilina è l'edificio sotto il nodo o il più vicino
                     c = sorted((Polygon(np.reshape(e[2], (-1, 2)) / 10).distance(Point(x, y)) + (0 if e[1] == "roof" else 4), i) for i, e in enumerate(EDIF) if abs(e[2][0] / 10 - x) < 60 and abs(e[2][1] / 10 - y) < 60)[0]; pianta = np.reshape(EDIF[c[1]][2], (-1, 2))[:-1] / 10 + k.get("sposta", (0, 0)); via = EDIF[c[1]][2][:2]
@@ -147,6 +148,9 @@ def main():
             if Polygon(c).exterior.is_ccw is False: c = c[::-1]
             isole.append([tinta, *[dm(v) for xy in c for v in xy]])
     D["isole"] = isole; print("isole", len(isole), Counter(i[0] for i in isole))
+    # cartelli e lampioni riconosciuti nelle foto Mapillary (cartelli.py)
+    D["pali"], luci = cartelli.disponi(strada, isole, D["arresti"], [(p[1] / 10, p[2] / 10) for p in punti if p[0].startswith("lampione")], [[v / 10 for v in l[1:]] for l in linee if l[0] in ("spartitraffico", "newjersey")], [Polygon(np.reshape(e[2], (-1, 2)) / 10).buffer(0) for e in EDIF])
+    for x, y in luci: q = strada(x, y)[2]; punti.append(["lampione", dm(x), dm(y), gradi(q - (x, y))])
     D["campi"] = json.loads((RADICE / "strumenti/campi.json").read_text())   # da campi.py
     vetture = RADICE / "strumenti/auto.json"
     if vetture.exists(): D.update(json.loads(vetture.read_text()))   # da auto_foto.py: auto in sosta e righe degli stalli

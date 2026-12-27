@@ -88,7 +88,7 @@ function isola(o: Costruttore, [col, ...p]: [string, ...number[]], suolo: Suolo)
 }
 export function* arredo(s: Settore, suolo: Suolo, o: Costruttore, terra: Costruttore): Generator<void, void> {
   for (const [i, c] of s.cose.entries()) { DISEGNI[c.tipo]?.(o.posa(c.x, c.y, c.z, c.ax, c.az), c); if (i % 12 === 11) yield; }
-  for (const t of s.segni) if (t.tipo === 'stop' || t.tipo === 'precedenza') { const [x, z] = fuori(t, suolo); cartello(o.posa(x, suolo.quota(x, z), z, -t.ax, -t.az), t.tipo, 0, 0); }
+  for (const t of s.segni) if (!t.vero && (t.tipo === 'stop' || t.tipo === 'precedenza')) { const [x, z] = fuori(t, suolo); cartello(o.posa(x, suolo.quota(x, z), z, -t.ax, -t.az), t.tipo, 0, 0); }
   yield; for (const f of s.fili) filo(o, f); for (const q of s.parapetti) parapetto(o, q); for (const q of s.barriere) barriera(o, q); for (const q of s.ponti) passerella(o, q.tipo, q.punti, suolo); yield; for (const r of s.rotonde) { rotonda(o, r, suolo, terra); yield; } for (const q of s.isole) { isola(o, q, suolo); yield; }
 }
 const fuori = (t: Segno, suolo: Suolo): [number, number] => suolo.fuori(t.x - t.az * (t.semi + 0.5), t.z + t.ax * (t.semi + 0.5), 0.35);

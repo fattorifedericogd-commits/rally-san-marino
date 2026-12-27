@@ -9,7 +9,8 @@ export type Forma = ['disco', number, number, number, string] | ['poli', string,
 export interface Rotonda { x: number; y: number; /** centro, raggio dell'isola e della corona sormontabile */ cx: number; cy: number; isola: number; sormonto: number; base: string; forme: Forma[]; nome?: string }
 /** File `dettagli.json`: decimetri, x est e y nord, gradi da est in senso antiorario. */
 export interface FileDettagli {
-  strisce: [x: number, y: number, dir: number, semi: number, obliqua: number, tipo: TipoStriscia][]; arresti: [x: number, y: number, dir: number, semi: number, tipo: 'stop' | 'precedenza', unico: 0 | 1][];
+  strisce: [x: number, y: number, dir: number, semi: number, obliqua: number, tipo: TipoStriscia][]; arresti: [x: number, y: number, dir: number, semi: number, tipo: 'stop' | 'precedenza', unico: 0 | 1, /** 1: il cartello vero è tra i pali */ vero?: 1][];
+  /** cartelli veri: posizione, verso in cui guardano, 1 se su un'isola, codici dall'alto in basso */ pali?: [x: number, y: number, dir: number, isola: 0 | 1, ...codici: string[]][];
   punti: [tipo: string, x: number, y: number, dir: number, nome?: string][]; linee: [string, ...number[]][]; /** le ultime quattro voci solo per quelle lette nelle foto: quota sopra la strada e altezza della tabella in dm, colore del fondo e del testo */ insegne: [x: number, y: number, dir: number, largo: number, fila: number, tipo: string, nome: string, quota?: number, alta?: number, fondo?: string, testo?: string][];
   campi?: FileCampo[]; distributori?: FileDistributore[];
   marciapiedi: [arco: string, lati: number][]; rotonde: Rotonda[]; /** isole spartitraffico: colore, contorno in decimetri */ isole: [string, ...number[]][]; /** partenze del giro libero */ luoghi: import('./gara').Luogo[]; /** centro, direzione, lunghezza, colore del tetto (indice) */ auto?: [number, number, number, number, number][]; /** righe degli stalli: due estremi */ stalli?: [number, number, number, number][];
@@ -17,17 +18,18 @@ export interface FileDettagli {
 /** Nel gioco: x est, z = -nord, `ax`/`az` versore in avanti. La destra è (-az, ax). */
 export interface Posto { x: number; y: number; z: number; ax: number; az: number }
 export interface Cosa extends Posto { tipo: string; nome: string }
-export interface Segno extends Posto { tipo: TipoStriscia | 'stop' | 'precedenza'; semi: number; obliqua: number; unico: boolean }
+export interface Segno extends Posto { tipo: TipoStriscia | 'stop' | 'precedenza'; semi: number; obliqua: number; unico: boolean; /** stop o precedenza con il cartello vero tra i pali */ vero?: boolean }
+export interface Palo extends Posto { isola: boolean; codici: string[] }
 export interface Insegna extends Posto { nome: string; tipo: string; largo: number; /** fondo e testo, se noti */ tinte?: [string, string]; /** quota sopra il suolo e altezza della tabella, misurate nella foto */ quota?: number; alta?: number }
 /** `beccheggio` e `rollio`: pendenza del suolo in avanti e verso destra. */
 export interface Sosta extends Posto { lungo: number; colore: number; beccheggio: number; rollio: number }
 export interface Fili { tipo: string; punti: number[] }
 export interface Barriera { tipo: string; punti: number[] }
-export interface Settore { campi: Campo[]; distributori: Distributore[]; barriere: Barriera[]; ponti: Fili[]; cose: Cosa[]; segni: Segno[]; insegne: Insegna[]; rotonde: Rotonda[]; auto: Sosta[]; stalli: number[][]; marciapiedi: number[][]; fili: Fili[]; parapetti: number[][]; isole: [string, ...number[]][] }
+export interface Settore { pali: Palo[]; campi: Campo[]; distributori: Distributore[]; barriere: Barriera[]; ponti: Fili[]; cose: Cosa[]; segni: Segno[]; insegne: Insegna[]; rotonde: Rotonda[]; auto: Sosta[]; stalli: number[][]; marciapiedi: number[][]; fili: Fili[]; parapetti: number[][]; isole: [string, ...number[]][] }
 
 const ALTI: Record<string, number> = { palo: 8, traliccio: 21, antenna: 24, lampione: 7, lampione_doppio: 9, semaforo: 3.4, autovelox: 1.9, fermata: 2.7, fontana: 1, statua: 2.6, busto: 1.9, stele: 2.2, liberta: 5.5, posta: 1.3, sbarra: 1.1 };
 const RAGGI: Record<string, number> = { traliccio: 1.3, antenna: 0.9, fontana: 1.1, statua: 0.6, busto: 0.35, stele: 0.5, liberta: 1.3 };
-const vuoto = (): Settore => ({ campi: [], distributori: [], cose: [], segni: [], insegne: [], rotonde: [], auto: [], stalli: [], marciapiedi: [], fili: [], parapetti: [], isole: [], barriere: [], ponti: [] });
+const vuoto = (): Settore => ({ pali: [], campi: [], distributori: [], cose: [], segni: [], insegne: [], rotonde: [], auto: [], stalli: [], marciapiedi: [], fili: [], parapetti: [], isole: [], barriere: [], ponti: [] });
 
 export class Dettagli {
   private readonly m = new Map<string, Settore>(); private readonly p: Punto = nuovoPunto(); readonly file: FileDettagli; readonly campi: Campi;
@@ -35,7 +37,8 @@ export class Dettagli {
     const d = this.file = dati.dettagli, posto = (x: number, y: number, g: number): Posto => { const a = (g * Math.PI) / 180; return { x: x / 10, y: 0, z: -y / 10, ax: Math.cos(a), az: -Math.sin(a) }; };
     this.campi = new Campi(d.campi ?? []); for (const c of this.campi.tutti) this.in(c.x, c.z).campi.push(c); for (const f of d.distributori ?? []) this.in(f.x / 10, -f.y / 10).distributori.push(distributore(f, suolo));
     for (const [x, y, g, s, o, tipo] of d.strisce) { const q = posto(x, y, g); this.in(q.x, q.z).segni.push({ ...q, tipo, semi: s / 10, obliqua: o / 100, unico: true }); }
-    for (const [x, y, g, s, tipo, u] of d.arresti) { const q = posto(x, y, g); this.in(q.x, q.z).segni.push({ ...q, tipo, semi: s / 10, obliqua: 0, unico: !!u }); }
+    for (const [x, y, g, isola, ...codici] of d.pali ?? []) { const q = posto(x, y, g); this.in(q.x, q.z).pali.push({ ...q, isola: !!isola, codici }); }
+    for (const [x, y, g, s, tipo, u, vero] of d.arresti) { const q = posto(x, y, g); this.in(q.x, q.z).segni.push({ ...q, tipo, semi: s / 10, obliqua: 0, unico: !!u, vero: !!vero }); }
     for (const [tipo, x, y, g, nome] of d.punti) { const q = posto(x, y, g); this.in(q.x, q.z).cose.push({ ...q, tipo, nome: nome ?? '' }); }
     for (const [x, y, g, l, fila, tipo, nome, quota, alta, fondo, testo] of d.insegne) { const q = posto(x, y, g); q.y = fila; this.in(q.x, q.z).insegne.push({ ...q, tipo, nome, largo: l / 10, ...(quota && alta && fondo && testo ? { quota: quota / 10, alta: alta / 10, tinte: [`#${fondo}`, `#${testo}`] as [string, string] } : {}) }); }
     for (const q of d.isole) this.in((q[1] as number) / 10, -(q[2] as number) / 10).isole.push(q);
@@ -66,6 +69,7 @@ export class Dettagli {
     const g = this.m.get(`${c},${r}`); if (!g) return null; const { suolo, p } = this, h = (x: number, z: number): number => suolo.punto(x, z, p).h, o = vuoto(), sposta = <T extends Posto>(t: T, d: number): T => { const [x, z] = suolo.fuori(t.x, t.z, d); return { ...t, x, z, y: h(x, z) }; };
     o.segni = g.segni.map((t) => ({ ...t, y: h(t.x, t.z) })); yield;
     o.cose = g.cose.map((t) => (t.tipo === 'lampione_doppio' ? { ...t, y: h(t.x, t.z) } : t.tipo === 'vagone' ? sposta(t, 1.5) : sposta(t, 0.3 + (RAGGI[t.tipo] ?? 0.1)))); yield;
+    o.pali = g.pali.map((t) => (t.isola ? { ...t, y: h(t.x, t.z) + 0.2 } : sposta(t, 0.45))).filter((t) => t.isola || suolo.punto(t.x, t.z, p).carreggiata > 0.1); yield; // in un incrocio largo può non esserci un ciglio vicino: meglio nessun cartello che uno in mezzo alla strada
     o.insegne = g.insegne.map((t) => { const fila = t.y, [x, z] = suolo.fuori(t.x, t.z, 0.35); return { ...t, x: x + t.ax * 0.12, z: z + t.az * 0.12, y: h(x, z) + (t.quota ? Math.max(2.3, t.quota - t.alta! / 2) : (t.tipo === 'grande' ? 4.1 : 2.75) + fila * 0.85) }; }); yield;
     o.campi = g.campi; o.distributori = g.distributori; for (const e of g.distributori) if (e.pianta && e.f.nome) { const q = insegnaPensilina(e, suolo); if (q) o.insegne.push(q); } yield;
     o.rotonde = g.rotonde; o.isole = g.isole.filter((q) => suolo.punto((q[1] as number) / 10, -(q[2] as number) / 10, p).prova > 0.3); yield;

@@ -20,6 +20,7 @@ import { sfondo } from './resa/lontano';
 import { comuni } from './resa/materiali';
 import { Mondo, type Qualita } from './resa/mondo';
 import { PALETTE } from './resa/palette';
+import { aggiorna, VERSIONE } from './versione';
 import { Interfaccia, tempo, type Prova, type Scelta } from './ui/interfaccia';
 
 const radice = document.getElementById('gioco')!, ui = new Interfaccia(radice), parametri = new URLSearchParams(location.search), sviluppo = import.meta.env.DEV || parametri.has('sviluppo');
@@ -38,8 +39,8 @@ function scena(): { r: THREE.WebGLRenderer; s: THREE.Scene; sole: THREE.Directio
 
 async function avvia(): Promise<void> {
   if (matchMedia('(hover: none) and (pointer: coarse)').matches && !parametri.has('forza')) { ui.caricamento('questo gioco è pensato per il computer, con tastiera o gamepad.'); return; }
-  ui.caricamento('carico le strade di san marino…');
-  const dati = await caricaDati(async (n) => { const r = await fetch(`${import.meta.env.BASE_URL}dati/${n}`); if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); });
+  ui.caricamento('carico le strade di san marino…'); if (!import.meta.env.DEV && (await aggiorna())) return;
+  const dati = await caricaDati(async (n) => { const r = await fetch(`${import.meta.env.BASE_URL}dati/${n}?v=${VERSIONE}`); if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); });
   const richiesta = parametri.get('tappa') ?? 'i-laghi', aperto = richiesta === LIBERO, tappa = dati.tappe.find((t) => t.id === richiesta) ?? dati.tappe[0]!, percorso = new Percorso(dati.grafo, passiTappa(dati.grafo, tappa)), suolo = new Suolo(dati.terreno, dati.grafo, aperto ? null : percorso), ostacoli = new Ostacoli();
   const { r, s, sole, cielo } = scena(), mondo = new Mondo(dati, suolo, ostacoli), ripresa = new Ripresa(suolo), effetti = new Effetti(), auto = new Auto(AUTO[0]!, suolo, ostacoli), luoghi = dati.dettagli.luoghi, libero = aperto ? new Libero(dati.grafo, auto, luoghi.find((l) => l[0] === parametri.get('luogo')) ?? luoghi[0]!) : null, gara: Gara | Libero = libero ?? new Gara(percorso, auto);
   const disposto = aperto ? VUOTO() : allestisci(percorso, suolo, dati.grafo), paglia = ostacoliAllestimento(disposto, percorso, ostacoli), allestimento = new ResaAllestimento(disposto, percorso, suolo, tappa.nome, paglia); s.add(mondo.radice, effetti.radice, allestimento.radice, sfondo(dati, percorso, mondo.foro, mondo.uso));
@@ -71,6 +72,7 @@ async function avvia(): Promise<void> {
     { nome: 'indicazione delle curve', valori: ['sì', 'no'], attuale: opzioni.curve, cambia: (v) => { opzioni.curve = v as 'sì' | 'no'; salva(); } },
   ];
   const menu = (): void => { stato = 'menu'; ui.gara(false); monta(scelta); azzera(); ui.avvio(prove(), libero ? { nomi: luoghi.map((l) => l[0]), attuale: libero.luogo[0], cambia: vai } : null, AUTO, scelta, libero ? null : record, (i) => { monta(i); gara.ricomincia(); }, parti, scelte()); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && stato === 'menu' && !import.meta.env.DEV) void aggiorna(); }); // scheda lasciata aperta da ieri
   const apri = (id: string): void => { const q = new URLSearchParams(location.search); q.set('tappa', id); q.delete('luogo'); location.search = q.toString(); };
   const prove = (): Prova[] => [...dati.tappe.map((t) => ({ nome: t.nome.toLowerCase(), km: new Percorso(dati.grafo, passiTappa(dati.grafo, t)).lunghezza / 1000, attuale: !aperto && t === tappa, apri: () => apri(t.id) })), { nome: 'giro libero', km: 0, attuale: aperto, apri: () => apri(LIBERO) }];
   /** Nuovo luogo di partenza: l'auto si sposta, il paesaggio attorno si costruisce mentre il menu resta aperto. */

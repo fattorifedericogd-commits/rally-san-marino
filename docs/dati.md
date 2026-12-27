@@ -159,12 +159,21 @@ File `public/dati/dettagli.json`, prodotto da `strumenti/dettagli.py`. Elementi 
 | Auto in sosta (9.423) | riconosciute sull'ortofoto da una rete addestrata su questo territorio, `auto_foto.py`, poi tenute solo se attorno c'è asfalto, un'altra auto affiancata o un parcheggio OSM | nel gioco ne compaiono 8.990: 433 stanno dove il rilievo confonde un muro con un pendio, soprattutto sotto Città, e non si disegnano. Fronte e retro non si distinguono, la tinta è ridotta a poche classi |
 | Righe dei parcheggi (2.644) | dedotte dalle auto affiancate | dove non ci sono auto non c'è riga. Sotto quattro o più auto vicine il suolo è considerato pavimentato |
 
+### Segnaletica verticale e lampioni
+- **Fonte**: oggetti che Mapillary ha riconosciuto e posizionato nelle foto stradali (CC BY-SA 4.0), scaricati con `cartelli.py` in `cartelli.json`: 1168 tra cartelli e lampioni, foto dal 2017 al 2026.
+- **Controllo**: 845 cartelli guardati uno per uno su un ritaglio di foto. Tolti 4 riconoscimenti sbagliati, corretto 1. Dove esisteva già uno stop o una precedenza da OSM entro 11 m, il tipo coincide sempre.
+- **Nel gioco**: 677 cartelli su 615 pali. Alcuni non compaiono perché cadrebbero in mezzo all'asfalto. Doppioni dello stesso cartello in anni diversi uniti entro 9 m.
+- **Incertezza**: posizione rilevata con un errore di 2-3 m. Il palo si porta sul ciglio, a destra di chi legge il cartello. Le frecce di passaggio obbligatorio stanno solo su un'isola o in testa allo spartitraffico: 61 senza isola vicina sono state scartate.
+- **Esclusi**: frecce di direzione (i testi non sono letti), pannelli con distanze e orari, cartelli di cantiere, turistici e privati. Altezza dei pali e misure dei cartelli da norma, non rilevate.
+- **Copertura**: solo le strade fotografate da Mapillary. Altrove restano gli stop e le precedenze di OSM.
+- **Lampioni**: 188 aggiunti, il modello è generico. **Strisce**: 5 attraversamenti aggiunti, segnalati dai cartelli e confermati sull'ortofoto del 2023; i due a (−2233, 369) e (−2234, 381) sono molto sbiaditi.
+
 ### Campi sportivi e distributori
 - **Campi**: 34 da calcio e calcetto (OSM ne segna un altro, 785686974, ma la foto mostra un piazzale), 17 da tennis, 3 da basket, uno da baseball, uno da bocce e un ovale pavimentato. Le righe coincidono con la foto su 33 campi, le misure del tennis sono regolamentari. Su due campi da tennis (OSM 725998206 e 817629180) e sul campo 110341836 le righe non si leggono abbastanza: resta la posizione di OSM.
 - **Senza righe** perché la foto non ne mostra: Serravalle B, in cantiere nel 2023, OSM 362421698 e i campetti nei parchi. OSM 362426479 è segnato come tennis, ma la foto mostra un fondo chiaro senza righe né rete: nel gioco è solo la superficie.
 - **Stimati, misure consuete**: altezza delle recinzioni, posizione del cancello, altezza e posizione dei fari (il numero viene dalla foto), righe interne dei campi da basket.
 - **Tribune** (6, piante OSM): gradoni consueti, altezza stimata. Coperta solo quella est dello stadio, come nella foto.
-- **Distributori, colori non documentati**: Amici, TotalErg, quelli senza nome a (−3894, −4274), (68, −3544) e (3082, −1955). Sono grigio chiaro finché non c'è una foto. I due IP a (2632, 4687) e (−1103, 37) non hanno pensilina nei dati: solo pompe e totem.
+- **Distributori senza foto**: via del Passetto 74 a Fiorentino, via del Serrone 69 a Murata (TotalErg in OSM) e strada Belmonte 7 a Faetano sono IP secondo prezzibenzina.it, con le stesse coordinate. Nome e colori vengono dal marchio, la forma dall'ortofoto. Restano grigio chiaro Amici a Rovereta e quello di Chiesanuova (−3894, −4274). I due IP a (2632, 4687) e (−1103, 37) non hanno pensilina nei dati: solo pompe e totem.
 - **Stimati**: altezza della pensilina, disposizione delle pompe, posizione del totem. I prezzi sul totem sono segni, non cifre. Nessun logo, ma i colori della fascia sono quelli veri: da ricontrollare prima di un uso commerciale.
 
 - **Statua della Libertà**: aspetto da fonte, altezza stimata. **Elettromotrice**: colori da fonte, lunghezza stimata 11,4 m da foto. **Cabina della funivia**: colore stimato.

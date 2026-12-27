@@ -3,6 +3,7 @@
 Obiettivo delle fasi 3 e 4: chi vive a San Marino riconosce il posto da una schermata, senza nomi di strade. Si semplificano i dettagli, mai proporzioni, posizioni e profili.
 
 ## Regole
+- **Street View e le interfacce di programmazione di Google Maps non si usano per rilevare strade, edifici o segnaletica**: le [condizioni di Google Maps Platform](https://cloud.google.com/maps-platform/terms), punto 3.2.3, vietano di scaricare in blocco le immagini e di creare contenuti a partire da esse. Fonte equivalente e aperta: Mapillary.
 - Google Maps, Earth e Street View solo come riferimento visivo, su indicazione di Federico: si guarda e si ricostruisce a mano. Nessuna immagine, quota o modello copiati nel gioco.
 - Se i riferimenti per un luogo non bastano, si chiede una foto a Federico. Non si inventa.
 - Monte Titano: parete, creste e tre torri corrette da ogni lato e visibili da lontano. Dove la griglia a 10 m appiattisce la parete, si modella a mano.
